@@ -12,7 +12,8 @@ use_json_request_body = True
 # Apps
 # ------------------
 
-# required_apps = []
+# Check List extends ERPNext's Quotation and Sales Order.
+required_apps = ["erpnext"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -56,7 +57,7 @@ use_json_request_body = True
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"Quotation": "public/js/quotation.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -108,12 +109,16 @@ use_json_request_body = True
 # ------------
 
 # before_install = "precision_checklist.install.before_install"
-# after_install = "precision_checklist.install.after_install"
+after_install = "precision_checklist.setup.after_install"
+
+# Order Type option, Quotation Item fields and the Selling sidebar entry are re-applied
+# (idempotently) on every migrate.
+after_migrate = ["precision_checklist.setup.after_migrate"]
 
 # Uninstallation
 # ------------
 
-# before_uninstall = "precision_checklist.uninstall.before_uninstall"
+before_uninstall = "precision_checklist.setup.before_uninstall"
 # after_uninstall = "precision_checklist.uninstall.after_uninstall"
 
 # Disable / Enable
@@ -182,13 +187,11 @@ use_json_request_body = True
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"Quotation": {
+		"validate": "precision_checklist.check_list.validate_quotation",
+	}
+}
 
 # Scheduled Tasks
 # ---------------
