@@ -3,7 +3,7 @@ name = "precision_checklist"
 authors = [
     { name = "Precision IT", email = "saravanan.ramaiah@precisionit.co.in"}
 ]
-description = "Check List quotations for ERPNext"
+description = "ERPNext Check List quotations and Strategic Business Unit hierarchy"
 requires-python = ">=3.14"
 readme = "README.md"
 dynamic = ["version"]

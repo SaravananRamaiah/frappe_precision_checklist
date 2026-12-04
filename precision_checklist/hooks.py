@@ -1,7 +1,7 @@
 app_name = "precision_checklist"
 app_title = "Precision Checklist"
 app_publisher = "Precision IT"
-app_description = "Check List quotations for ERPNext"
+app_description = "ERPNext Check List quotations and Strategic Business Unit hierarchy"
 app_email = "saravanan.ramaiah@precisionit.co.in"
 app_license = "mit"
 
