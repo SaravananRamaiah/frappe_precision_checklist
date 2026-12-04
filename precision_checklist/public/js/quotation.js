@@ -3,8 +3,8 @@
 //
 // - item addresses are picked by hand from the selected customer's addresses
 // - an item's Place of Supply can only be the state of its billing or shipping address
-// - Create > Sales Order makes one Sales Order per item row, with that row's billing /
-//   shipping address and place of supply on the Sales Order
+// - Create > Sales Order makes one Sales Order per combination of billing address,
+//   shipping address and place of supply, holding the items that share it
 //
 // Frappe concatenates every app's form script for a doctype into one. Start with a plain
 // statement, not "(", so a previous script ending without a semicolon (e.g.
@@ -75,7 +75,7 @@ frappe.provide("precision_checklist");
 	});
 
 	// ERPNext's "Create > Sales Order" button calls frm.cscript.make_sales_order; for a
-	// Check List quotation, make one Sales Order per item row.
+	// Check List quotation, make one Sales Order per billing / shipping / place of supply group.
 	function route_sales_order_button(frm) {
 		const cscript = frm.cscript;
 		if (!cscript || !cscript.make_sales_order || cscript.__checklist_sales_order) return;
@@ -107,7 +107,9 @@ frappe.provide("precision_checklist");
 			.join("");
 		frappe.msgprint({
 			title: __("{0} Sales Orders created (draft)", [names.length]),
-			message: __("One per item, with its billing and shipping address:") + `<ul>${links}</ul>`,
+			message:
+				__("One per combination of Billing Address, Shipping Address and Place of Supply:") +
+				`<ul>${links}</ul>`,
 			indicator: "green",
 		});
 		frm.reload_doc();

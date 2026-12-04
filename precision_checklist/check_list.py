@@ -6,8 +6,8 @@
 A Check List quotation carries a billing address, shipping address and place of supply on
 every item row. The row fields are only shown and required for that Order Type; Frappe
 enforces mandatory_depends_on in the browser only, so `validate_quotation` enforces it on
-the server too. Create > Sales Order makes one Sales Order per row, with the row's values
-on the Sales Order header.
+the server too. Create > Sales Order groups the rows by billing address, shipping address
+and place of supply, and makes one Sales Order per group with those values on its header.
 """
 
 import frappe
@@ -22,6 +22,8 @@ ITEM_FIELDS = {
 	"checklist_place_of_supply": "Place of Supply",
 }
 ADDRESS_FIELDS = ("checklist_billing_address", "checklist_shipping_address")
+# rows sharing these values go on one Sales Order
+GROUP_FIELDS = (*ADDRESS_FIELDS, "checklist_place_of_supply")
 
 
 # ---------------------------------------------------------------------------------------
@@ -153,15 +155,15 @@ def get_address_states(addresses) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------------------
-# Sales Orders: one per item row
+# Sales Orders: one per billing address + shipping address + place of supply
 # ---------------------------------------------------------------------------------------
 
 
 @frappe.whitelist()
 def make_sales_orders(source_name: str) -> list[str]:
-	"""One draft Sales Order per item row of a submitted Check List quotation, with that
-	row's billing / shipping address and place of supply on the Sales Order header.
-	Returns the new Sales Order names."""
+	"""Draft Sales Orders for a submitted Check List quotation: one per distinct combination
+	of billing address, shipping address and place of supply, holding the item rows that
+	share it, with those values on the Sales Order header. Returns the new Sales Order names."""
 	from erpnext.selling.doctype.quotation.mapper import make_sales_order
 
 	quotation = frappe.get_doc("Quotation", source_name)
@@ -174,7 +176,7 @@ def make_sales_orders(source_name: str) -> list[str]:
 		frappe.throw(_("Submit the Quotation first"))
 
 	# ERPNext counts only submitted orders as ordered; without this a second click
-	# would create every row's Sales Order again
+	# would create every group's Sales Order again
 	drafts = frappe.get_all(
 		"Sales Order Item",
 		filters={"prevdoc_docname": source_name, "docstatus": 0},
@@ -189,16 +191,19 @@ def make_sales_orders(source_name: str) -> list[str]:
 			title=_("Sales Orders Already Created"),
 		)
 
+	# groups in order of their first row; rows keep their quotation order within a group
+	groups: dict[tuple, list[str]] = {}
+	for row in quotation.items:
+		groups.setdefault(tuple(row.get(f) for f in GROUP_FIELDS), []).append(row.name)
+
 	# ERPNext's mapper drops alternative and already-ordered rows (empty result -> skipped)
 	# and maps only the qty left to order
 	created = []
-	for row in quotation.items:
-		so = make_sales_order(source_name, args={"filtered_children": [row.name]})
+	for (billing, shipping, place_of_supply), row_names in groups.items():
+		so = make_sales_order(source_name, args={"filtered_children": row_names})
 		if not so.items:
 			continue
-		apply_row_addresses(
-			so, row.checklist_billing_address, row.checklist_shipping_address, row.checklist_place_of_supply
-		)
+		apply_row_addresses(so, billing, shipping, place_of_supply)
 		so.insert()
 		created.append(so.name)
 
@@ -208,7 +213,7 @@ def make_sales_orders(source_name: str) -> list[str]:
 
 
 def apply_row_addresses(so, billing, shipping, place_of_supply) -> None:
-	"""Header addresses / place of supply from the quotation row, and the GST taxes they imply."""
+	"""Header addresses / place of supply from the group's rows, and the GST taxes they imply."""
 	from frappe.contacts.doctype.address.address import get_address_display
 
 	address_fields = ["gstin", "gst_category"] if frappe.get_meta("Address").has_field("gstin") else []
