@@ -57,7 +57,11 @@ required_apps = ["erpnext"]
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Quotation": "public/js/quotation.js"}
+doctype_js = {
+	"Quotation": ["public/js/quotation.js", "public/js/strategic_business_unit.js"],
+	"Sales Order": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
+	"Sales Invoice": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -111,8 +115,8 @@ doctype_js = {"Quotation": "public/js/quotation.js"}
 # before_install = "precision_checklist.install.before_install"
 after_install = "precision_checklist.setup.after_install"
 
-# Order Type option, Quotation Item fields and the Selling sidebar entry are re-applied
-# (idempotently) on every migrate.
+# Order Type option, Quotation Item fields, and the Strategic Business Unit and Business
+# Unit fields are re-applied (idempotently) on every migrate.
 after_migrate = ["precision_checklist.setup.after_migrate"]
 
 # Uninstallation
@@ -189,8 +193,23 @@ before_uninstall = "precision_checklist.setup.before_uninstall"
 
 doc_events = {
 	"Quotation": {
-		"validate": "precision_checklist.check_list.validate_quotation",
-	}
+		"validate": [
+			"precision_checklist.check_list.validate_quotation",
+			"precision_checklist.strategic_business_unit.validate",
+		],
+	},
+	"Sales Order": {
+		"validate": [
+			"precision_checklist.strategic_business_unit.validate",
+			"precision_checklist.business_unit.validate",
+		],
+	},
+	"Sales Invoice": {
+		"validate": [
+			"precision_checklist.strategic_business_unit.validate",
+			"precision_checklist.business_unit.validate",
+		],
+	},
 }
 
 # Scheduled Tasks

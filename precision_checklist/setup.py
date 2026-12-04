@@ -1,14 +1,20 @@
 # Copyright (c) 2026, Precision IT and contributors
 # For license information, please see license.txt
 
-"""Site setup for the Check List feature: the Order Type option and the Quotation Item
-fields. `setup` is idempotent and runs after install and after every migrate; `teardown`
-undoes it before the app is uninstalled."""
+"""Site setup: the Check List Order Type option and Quotation Item fields, the Strategic
+Business Unit field on Quotation, Sales Order and Sales Invoice, and the Business Unit /
+Sub Business Unit fields on Sales Order and Sales Invoice. `setup` is idempotent and runs
+after install and after every migrate; `teardown` undoes it before the app is uninstalled.
+(The Business Unit, Sub Business Unit and Strategic Business Unit doctypes themselves are
+part of the app's module, so Frappe installs and removes them.)"""
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+from precision_checklist import business_unit as bu
+from precision_checklist import department
+from precision_checklist import strategic_business_unit as sbu
 from precision_checklist.check_list import CHECK_LIST, ITEM_FIELDS
 
 # Sales Order too: ERPNext copies the quotation's Order Type onto the Sales Order
@@ -32,9 +38,32 @@ def before_uninstall() -> None:
 def setup() -> None:
 	add_order_type_option()
 	create_item_fields()
+	create_custom_fields(sbu.custom_fields(), update=True)
+	create_custom_fields(bu.custom_fields(), update=True)
+	bu.remove_legacy_client_scripts()
+	create_custom_fields(department.custom_fields(), update=True)
 
 
 def teardown() -> None:
+	for name in frappe.get_all(
+		"Custom Field", filters={"dt": ("in", sbu.SBU_DOCTYPES), "fieldname": sbu.FIELDNAME}, pluck="name"
+	):
+		frappe.delete_doc("Custom Field", name, ignore_permissions=True)
+
+	for name in frappe.get_all(
+		"Custom Field",
+		filters={"dt": ("in", bu.BU_DOCTYPES), "fieldname": ("in", [bu.BU_FIELD, bu.SUB_BU_FIELD])},
+		pluck="name",
+	):
+		frappe.delete_doc("Custom Field", name, ignore_permissions=True)
+
+	for name in frappe.get_all(
+		"Custom Field",
+		filters={"dt": ("in", department.DEPARTMENT_DOCTYPES), "fieldname": department.FIELDNAME},
+		pluck="name",
+	):
+		frappe.delete_doc("Custom Field", name, ignore_permissions=True)
+
 	for name in frappe.get_all(
 		"Custom Field", filters={"dt": ITEM_DOCTYPE, "fieldname": ("in", ["checklist_section", *ITEM_FIELDS])}, pluck="name"
 	):
