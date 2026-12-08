@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from precision_checklist.unit_code import validate_unique_code
+
 
 class BusinessUnit(Document):
 	# begin: auto-generated types
@@ -15,6 +17,7 @@ class BusinessUnit(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		code: DF.Data | None
 		company: DF.Link | None
 		description: DF.SmallText | None
 		is_active: DF.Check
@@ -25,6 +28,7 @@ class BusinessUnit(Document):
 	_DOCTYPE_NAME = "Business Unit"
 
 	def validate(self):
+		validate_unique_code(self)
 		self.validate_company_matches_sbu()
 
 	def validate_company_matches_sbu(self):

@@ -10,6 +10,7 @@
  "engine": "InnoDB",
  "field_order": [
   "sbu_name",
+  "code",
   "all_companies",
   "company",
   "disabled",
@@ -25,6 +26,14 @@
    "label": "Strategic Business Unit",
    "reqd": 1,
    "unique": 1
+  },
+  {
+   "description": "Short identifier, unique across Strategic Business Units",
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Code"
   },
   {
    "default": "0",
@@ -69,7 +78,7 @@
    "link_fieldname": "strategic_business_unit"
   }
  ],
- "modified": "2026-12-04 13:00:00.000000",
+ "modified": "2026-12-09 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Precision Checklist",
  "name": "Strategic Business Unit",

@@ -5,6 +5,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from precision_checklist.unit_code import validate_unique_code
+
 
 class StrategicBusinessUnit(Document):
 	# begin: auto-generated types
@@ -16,6 +18,7 @@ class StrategicBusinessUnit(Document):
 		from frappe.types import DF
 
 		all_companies: DF.Check
+		code: DF.Data | None
 		company: DF.Link | None
 		description: DF.SmallText | None
 		disabled: DF.Check
@@ -23,6 +26,8 @@ class StrategicBusinessUnit(Document):
 	# end: auto-generated types
 
 	def validate(self):
+		validate_unique_code(self)
+
 		# Frappe fills an empty Company with the user's default on insert, so a shared SBU
 		# is marked by All Companies and its Company is dropped here
 		if self.all_companies:

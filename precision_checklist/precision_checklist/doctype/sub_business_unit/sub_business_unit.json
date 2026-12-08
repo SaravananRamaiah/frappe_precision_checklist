@@ -10,6 +10,7 @@
  "field_order": [
   "business_unit",
   "sub_unit_name",
+  "code",
   "is_active",
   "description"
  ],
@@ -32,6 +33,14 @@
    "reqd": 1
   },
   {
+   "description": "Short identifier, unique within the Business Unit",
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Code"
+  },
+  {
    "default": "1",
    "fieldname": "is_active",
    "fieldtype": "Check",
@@ -46,7 +55,7 @@
  ],
  "grid_page_length": 50,
  "links": [],
- "modified": "2026-12-04 11:33:31.208895",
+ "modified": "2026-12-09 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Precision Checklist",
  "name": "Sub Business Unit",
