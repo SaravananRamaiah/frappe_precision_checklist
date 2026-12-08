@@ -58,7 +58,11 @@ required_apps = ["erpnext"]
 
 # include js in doctype views
 doctype_js = {
-	"Quotation": ["public/js/quotation.js", "public/js/strategic_business_unit.js"],
+	"Quotation": [
+		"public/js/quotation.js",
+		"public/js/strategic_business_unit.js",
+		"public/js/business_unit.js",
+	],
 	"Sales Order": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
 	"Sales Invoice": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
 }
@@ -196,6 +200,7 @@ doc_events = {
 		"validate": [
 			"precision_checklist.check_list.validate_quotation",
 			"precision_checklist.strategic_business_unit.validate",
+			"precision_checklist.business_unit.validate",
 		],
 	},
 	"Sales Order": {

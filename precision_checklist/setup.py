@@ -1,9 +1,9 @@
 # Copyright (c) 2026, Precision IT and contributors
 # For license information, please see license.txt
 
-"""Site setup: the Check List Order Type option and Quotation Item fields, the Strategic
-Business Unit field on Quotation, Sales Order and Sales Invoice, and the Business Unit /
-Sub Business Unit fields on Sales Order and Sales Invoice. `setup` is idempotent and runs
+"""Site setup: the Check List Order Type option and Quotation Item fields, and the
+Strategic Business Unit / Business Unit / Sub Business Unit fields on Quotation, Sales
+Order and Sales Invoice. `setup` is idempotent and runs
 after install and after every migrate; `teardown` undoes it before the app is uninstalled.
 (The Business Unit, Sub Business Unit and Strategic Business Unit doctypes themselves are
 part of the app's module, so Frappe installs and removes them.)"""

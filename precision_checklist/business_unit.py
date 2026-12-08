@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Precision IT and contributors
 # For license information, please see license.txt
 
-"""Business Unit / Sub Business Unit on Sales Order and Sales Invoice.
+"""Business Unit / Sub Business Unit on Quotation, Sales Order and Sales Invoice.
 
 The hierarchy is Strategic Business Unit > Business Unit > Sub Business Unit: a Business
 Unit belongs to one SBU, a Sub Business Unit to one Business Unit. On a document each
@@ -10,7 +10,8 @@ level is filtered to, and cleared with, the level above (public/js/business_unit
 
 Moved here from the site's own customizations, keeping the fieldnames (and so the data)
 they had: `custom_business_unit` and `custom_sub_business_unit`. The same fieldnames on
-both doctypes let ERPNext's mapper carry them from Sales Order to Sales Invoice.
+all three doctypes let ERPNext's mappers carry them along Quotation -> Sales Order ->
+Sales Invoice.
 """
 
 import frappe
@@ -21,7 +22,7 @@ from precision_checklist.strategic_business_unit import FIELDNAME as SBU_FIELD
 MODULE = "Precision Checklist"
 BU_FIELD = "custom_business_unit"
 SUB_BU_FIELD = "custom_sub_business_unit"
-BU_DOCTYPES = ("Sales Order", "Sales Invoice")
+BU_DOCTYPES = ("Quotation", "Sales Order", "Sales Invoice")
 
 SUB_BU_OF_BU = (
 	'[["Sub Business Unit","business_unit","=","eval:doc.custom_business_unit"],'
@@ -59,15 +60,22 @@ def custom_fields() -> dict[str, list[dict]]:
 		"module": MODULE,
 	}
 	of_sbu = f'["Business Unit","strategic_business_unit","=","eval:doc.{SBU_FIELD}"]'
+	of_company = '["Business Unit","company","=","eval:doc.company"]'
 	active = '["Business Unit","is_active","=",1]'
+
+	# Quotation and Sales Order scope the Business Unit to the document's company as well;
+	# on Sales Invoice it only has to match the Strategic Business Unit, so a unit carried
+	# over from the order still resolves.
+	company_scoped = {
+		**common,
+		"link_filters": f"[{of_sbu},{of_company},{active}]",
+		"allow_in_quick_entry": 1,
+		"description": "Filtered by the selected Strategic Business Unit and Company",
+	}
 	return {
+		"Quotation": [company_scoped, sub_business_unit_field()],
 		"Sales Order": [
-			{
-				**common,
-				"link_filters": f'[{of_sbu},["Business Unit","company","=","eval:doc.company"],{active}]',
-				"allow_in_quick_entry": 1,
-				"description": "Filtered by the selected Strategic Business Unit and Company",
-			},
+			{**company_scoped, "description": company_scoped["description"] + "; flows from the Quotation"},
 			sub_business_unit_field(),
 		],
 		"Sales Invoice": [
@@ -82,7 +90,7 @@ def custom_fields() -> dict[str, list[dict]]:
 
 
 def validate(doc, method=None) -> None:
-	"""Sales Order / Sales Invoice validate hook: the Business Unit must belong to the
+	"""Quotation / Sales Order / Sales Invoice validate hook: the Business Unit must belong to the
 	document's Strategic Business Unit, and the Sub Business Unit to the Business Unit.
 	Checked only when one of the three changed, so older documents keep saving as they are."""
 	if not any(doc.has_value_changed(f) for f in (SBU_FIELD, BU_FIELD, SUB_BU_FIELD)):

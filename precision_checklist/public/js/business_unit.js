@@ -1,5 +1,5 @@
-// Strategic Business Unit > Business Unit > Sub Business Unit on Sales Order and Sales
-// Invoice: changing a level clears the levels below it, whose filters depend on it.
+// Strategic Business Unit > Business Unit > Sub Business Unit on Quotation, Sales Order
+// and Sales Invoice: changing a level clears the levels below it, whose filters depend on it.
 // (Replaces the site's "Cascade Sub Business Unit" Client Scripts.)
 // Fields and server-side check: precision_checklist/business_unit.py
 //
@@ -24,12 +24,14 @@ frappe.provide("precision_checklist");
 		}
 	}
 
-	frappe.ui.form.on("Sales Order", {
-		// Business Units are company-scoped on Sales Order
-		company: clear_business_unit,
-		strategic_business_unit: clear_business_unit,
-		custom_business_unit: clear_sub_business_unit,
-	});
+	// Business Units are company-scoped on Quotation and Sales Order, so Company clears them too
+	for (const doctype of ["Quotation", "Sales Order"]) {
+		frappe.ui.form.on(doctype, {
+			company: clear_business_unit,
+			strategic_business_unit: clear_business_unit,
+			custom_business_unit: clear_sub_business_unit,
+		});
+	}
 
 	frappe.ui.form.on("Sales Invoice", {
 		strategic_business_unit: clear_business_unit,
