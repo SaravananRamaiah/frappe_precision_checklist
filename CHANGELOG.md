@@ -1,0 +1,125 @@
+# Changelog
+
+Notable changes to Precision Checklist. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the app follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Nothing has been released yet, so everything below sits under Unreleased. This file starts
+at the change described below; for the app's earlier history, see `git log`.
+
+## [Unreleased]
+
+### Added
+
+- **Accounting dimensions on Quotation.** ERPNext creates a dimension's field only on the
+  doctypes named in its `accounting_dimension_doctypes` hook, and the selling Quotation is
+  not one of them — Supplier Quotation is, Sales Order is, Quotation is not. A quotation
+  therefore had no Accounting Dimensions section at all: no Cost Center, no Project, and
+  none of the dimensions a site defines for itself, leaving whoever raised the Sales Order
+  to enter them again with nothing to copy from. `hooks.py` now adds `Quotation` and
+  `Quotation Item` to that list, and `accounting_dimensions.py` supplies what the list alone
+  does not: the section the fields hang on, and Cost Center and Project, which ERPNext ships
+  as ordinary fields on Sales Order rather than as dimensions. Every fieldname matches the
+  one Sales Order uses, so ERPNext's mapper carries the values through to the order, and
+  from there to the invoice and the general ledger.
+
+- **E-invoicing through Adaequare.** `adaequare.py` points India Compliance's e-Invoice
+  client at Adaequare's GSP in place of the default host. Three things are swapped: the base
+  URL, the path segment, and the gateway authentication — a cached bearer token instead of
+  the `x-api-key` header. `EInvoiceAPI.create` is a classmethod choosing between that app's
+  own two subclasses with no hook to extend it, so `adaequare.patch` wraps it; the patch is
+  idempotent and cheap, and is hooked on both `before_request` and `before_job` so that web
+  requests and background workers behave identically (bulk generation runs as a job).
+
+- **GSP settings validation.** `gsp.py` checks on the server that a GSP vendor comes with
+  the endpoint and credentials needed to reach it. `mandatory_depends_on` is a browser-side
+  rule only, so the same document saved through the API would otherwise pass.
+
+- **Precision Tax Invoice print format.** A Jinja format under
+  `precision_checklist/print_format/precision_tax_invoice/`, with its data assembled by
+  `invoice_print.py`. 297 × 210 mm landscape on a single page: a 13-column item grid, the QR
+  code, IRN and acknowledgement strip when an e-invoice exists, amount in words, bank
+  details and the four copy markers. It is set as the default print format for Sales Invoice
+  through a property setter, which teardown removes only if the value is still ours.
+
+  One Jinja method is exported, `tax_invoice`. Its number and date formatters ride on the
+  returned context rather than being registered globally, since `money` and `date` are names
+  another app could want for itself.
+
+- **Business units on Customer.** The Strategic Business Unit / Business Unit / Sub Business
+  Unit band now appears on Customer and is validated there like everywhere else.
+
+- **Business units filled from the customer.** `business_unit.fill_from_customer` runs on
+  Quotation and Sales Order `validate`, ahead of the two checks, so what it fills is checked
+  like anything else. A Sales Order raised on its own demands a Strategic Business Unit, so
+  without this it could not be saved without retyping what the customer already carries.
+
+- **Validation of submitted Check List quotations.** `check_list.validate_after_submit`, on
+  `before_update_after_submit`, since saving a submitted document runs that instead of
+  `validate` and the row checks were being skipped entirely.
+
+- **Setup sidebar entries.** `sidebar.py` puts the three business unit doctypes under
+  Setup › Organization, below the standard entries of that section and in hierarchy order.
+  They are added by `setup` and taken out by `teardown`, so uninstalling does not leave
+  entries pointing at doctypes the app has just removed. Only this app's own doctypes are
+  managed; a site whose Frappe has no editable sidebars is left as it is rather than failing
+  an install over a menu entry.
+
+### Changed
+
+- **The business unit band is now three accounting dimensions.** The app no longer defines
+  those fields itself: ERPNext creates them, on every doctype its list names — the general
+  ledger among them, which is where the units were not reaching before.
+  `hand_over_unit_fields` takes the old band down and `ensure_unit_dimensions` puts the
+  dimensions up. The app keeps only what ERPNext has no opinion about, in
+  `strategic_business_unit.dimension_field_properties` and
+  `business_unit.dimension_field_properties`.
+
+- **Place of Supply is India Compliance's now.** The per-item field this app maintained is
+  that app's field, and `check_list.apply_row_addresses` asks it which taxes a Sales Order's
+  addresses imply. Create > Sales Order groups rows by billing and shipping address alone;
+  India Compliance derives each order's Place of Supply from its billing address.
+
+- **`india_compliance` added to `required_apps`,** which the above now depends on. The
+  installer matches on the app's name, not its repository path.
+
+- **README** gained sections on the Adaequare integration and the print format, and the
+  code-layout table now lists the new modules.
+
+### Fixed
+
+- **A Nil-Rated, Exempted or Non-GST invoice line printed a value of zero.** India
+  Compliance fills `taxable_value`, but leaves it at zero on those lines — and on anything
+  booked before that app was installed. The print format falls back to `net_amount`, which
+  is the right base. A genuinely free line still nets zero.
+
+- **The discount column did not reconcile.** `discount_amount` double-counts against a rate
+  that is already net of it, so a line could print a line amount and a taxable value that
+  were equal with a discount shown between them. Unit price is the pre-discount
+  `price_list_rate` and the discount is derived from it.
+
+- **Each dimension doctype gets its own field properties.** `dict.fromkeys` handed every
+  doctype the same list object, so editing one doctype's properties silently edited them
+  all.
+
+- **The printed invoice ran to two pages** and previewed as portrait. The format's `@page`
+  rule competed with its own Custom paper size, and the desk preview embeds `/printpreview`,
+  which renders Jinja formats without `get_preview_page_css` and so left Frappe's portrait
+  defaults in place.
+
+### Removed
+
+- **The app's own Place of Supply field on Check List rows,** with the client-side option
+  filtering and the `get_place_of_supply_options` and `get_address_states` helpers behind
+  it. See Changed, above. `setup.RETIRED_ITEM_FIELDS` names the field so that it is dropped
+  from sites that already carry it.
+
+### Known gaps
+
+- No migration is provided for a site that already holds data under the pre-dimension unit
+  fields. `hand_over_unit_fields` performs the handover at install or migrate time; it has
+  not been exercised against a site with existing general ledger entries under the old
+  fields.
+
+- The QR and IRN block has been rendered only against sandbox e-invoices, not a production
+  IRN. The format renders correctly both with an IRN and without one.
