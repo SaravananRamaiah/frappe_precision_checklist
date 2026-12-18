@@ -13,11 +13,8 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from precision_checklist import accounting_dimensions
+from precision_checklist import accounting_dimensions, department, gsp, sidebar
 from precision_checklist import business_unit as bu
-from precision_checklist import department
-from precision_checklist import gsp
-from precision_checklist import sidebar
 from precision_checklist import strategic_business_unit as sbu
 from precision_checklist.check_list import CHECK_LIST, ITEM_FIELDS
 

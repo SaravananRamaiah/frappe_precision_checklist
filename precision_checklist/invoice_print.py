@@ -123,7 +123,7 @@ def _company(doc, company) -> frappe._dict:
 
 
 def _print_options(company, fieldname: str) -> list[frappe._dict]:
-	"""Company › Registration / Bank Details for printing: free label-value pairs.
+	"""Company > Registration / Bank Details for printing: free label-value pairs.
 
 	Keeping CIN, MSME and the bank account out of the template means a change of bank is a
 	company record edit, not a code change.

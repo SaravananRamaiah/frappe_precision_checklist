@@ -103,9 +103,10 @@ def dimension_field_properties() -> dict[str, list[dict]]:
 	`business_unit.dimension_field_properties` for why a dimension field carries no
 	link_filters.
 	"""
-	return dict.fromkeys(
-		SBU_DOCTYPES,
-		[
+	# a list of its own per doctype: dict.fromkeys would hand every one the same object,
+	# so anything that edited one doctype's properties would silently edit them all
+	return {
+		doctype: [
 			{
 				"fieldname": FIELDNAME,
 				"reqd": 1,
@@ -114,8 +115,9 @@ def dimension_field_properties() -> dict[str, list[dict]]:
 				"translatable": 0,
 				"link_filters": None,
 			}
-		],
-	)
+		]
+		for doctype in SBU_DOCTYPES
+	}
 
 
 def validate(doc, method=None) -> None:
