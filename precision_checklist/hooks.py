@@ -42,8 +42,14 @@ required_apps = ["erpnext", "india_compliance"]
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/precision_checklist/css/precision_checklist.css"
-# app_include_js = "/assets/precision_checklist/js/precision_checklist.js"
+
+# The company picker across the top of the desk. It sets the user default ERPNext reads for
+# a document's Company, which Frappe otherwise only exposes through the Session Defaults
+# dialog -- with nothing on screen to say which company is in force. The strip renders
+# itself only for a user who can see more than one company, so a single-company site is
+# unaffected. See precision_checklist/company_bar.py.
+app_include_css = "/assets/precision_checklist/css/company_bar.css"
+app_include_js = "/assets/precision_checklist/js/company_bar.js"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/precision_checklist/css/precision_checklist.css"

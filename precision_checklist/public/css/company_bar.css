@@ -1,0 +1,55 @@
+/* The company picker across the top of the desk.
+   Markup: precision_checklist/public/js/company_bar.js
+
+   Everything here is a Frappe theme variable rather than a literal colour, so the strip
+   follows the desk into dark mode instead of staying a light band across a dark page. */
+
+.pc-company-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 16px;
+	background-color: var(--subtle-fg, var(--bg-color));
+	border-bottom: 1px solid var(--border-color);
+	font-size: var(--text-sm);
+	/* above the page content, below Frappe's own dialogs and dropdowns */
+	position: relative;
+	z-index: 2;
+}
+
+.pc-company-bar-label {
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+
+.pc-company-bar-select {
+	background-color: var(--control-bg);
+	color: var(--text-color);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius);
+	padding: 2px 8px;
+	font-size: var(--text-sm);
+	max-width: 320px;
+}
+
+.pc-company-bar-select:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+/* On a phone the label is the first thing worth dropping -- the select still says which
+   company is in force, and horizontal space is scarce. */
+@media (max-width: 767px) {
+	.pc-company-bar {
+		padding: 4px 12px;
+	}
+
+	.pc-company-bar-label {
+		display: none;
+	}
+
+	.pc-company-bar-select {
+		max-width: none;
+		flex: 1;
+	}
+}
