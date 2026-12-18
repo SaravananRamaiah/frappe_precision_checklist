@@ -219,7 +219,13 @@ def _items(doc) -> list[frappe._dict]:
 	rows = []
 	for item in doc.items:
 		tcs = tcs_by_row.get(item.name, 0.0)
-		taxable = flt(item.get("taxable_value"))
+
+		# India Compliance fills taxable_value, but leaves it at zero on a Nil-Rated,
+		# Exempted or Non-GST line -- and on anything booked before that app was installed.
+		# Without the fallback such a row prints its whole value as a discount and nets to
+		# 0.00. net_amount is the right base: ERPNext's line value after any document-level
+		# discount. A line that really is free nets to zero either way.
+		taxable = flt(item.get("taxable_value")) or flt(item.get("net_amount")) or flt(item.amount)
 		cgst, sgst, igst = (
 			flt(item.get("cgst_amount")),
 			flt(item.get("sgst_amount")),
