@@ -1,0 +1,238 @@
+<style>
+	{% include "precision_checklist/precision_checklist/print_format/precision_tax_invoice/precision_tax_invoice.css" %}
+</style>
+
+{%- set d = tax_invoice(doc) -%}
+{%- set money = d.money -%}
+{%- set fmt_date = d.date -%}
+
+<div class="pti">
+
+{% if d.e_invoice.sandbox %}
+<div class="sandbox">SANDBOX &mdash; this IRN was generated against the test portal and is not a valid tax document</div>
+{% endif %}
+
+<!-- ============================ header ============================ -->
+<table class="head">
+	<colgroup>
+		<col style="width: 9%"><col style="width: 80%"><col style="width: 11%">
+	</colgroup>
+	<tr>
+		<td class="qr-cell" rowspan="2">
+			{% if d.qr_code %}
+				<img src="data:image/png;base64,{{ d.qr_code }}" alt="e-Invoice QR">
+			{% endif %}
+		</td>
+		<td class="doc-title">TAX INVOICE</td>
+		<td class="page-no">Page No : 1</td>
+	</tr>
+	<tr>
+		<td>
+			<div class="co-name">{{ d.company.name | upper }}</div>
+			{% for line in d.company.lines %}
+			<div class="co-line">{{ line }}</div>
+			{% endfor %}
+			<div class="co-line">
+				{{ d.company.state or "" }}
+				{%- if d.sales_person %}&nbsp;&nbsp;&nbsp;<span class="b">Sales Person:</span> {{ d.sales_person }}{% endif %}
+			</div>
+			<div class="co-line">
+				Contact No.: {{ d.company.phone or "" }} | E-Mail : {{ d.company.email or "" }}
+			</div>
+			<div class="co-line">
+				PAN No.: {{ d.company.pan or "" }} | GST No.: {{ d.company.gstin or "" }}
+			</div>
+			{% if d.company.registration %}
+			<div class="co-line">
+				{% for row in d.company.registration %}{{ row.label }}: {{ row.value }}{% if not loop.last %} | {% endif %}{% endfor %}
+			</div>
+			{% endif %}
+			{% if d.e_invoice.irn %}
+			<div class="irn">IRN: {{ d.e_invoice.irn }}
+				{%- if d.e_invoice.ack_no %} &nbsp;&nbsp; Ack No: {{ d.e_invoice.ack_no }}{% endif %}
+				{%- if d.e_invoice.ack_date %} &nbsp;&nbsp; Ack Date: {{ frappe.utils.format_datetime(d.e_invoice.ack_date) }}{% endif %}
+			</div>
+			{% endif %}
+		</td>
+		<td class="logo-cell">
+			{% if d.company.logo %}<img src="{{ d.company.logo }}" alt="">{% endif %}
+		</td>
+	</tr>
+</table>
+
+<!-- ============================ parties ============================ -->
+<table class="parties">
+	<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>
+	<tr>
+		<td>
+			<div class="b">Bill To Address:</div>
+			<div class="b">{{ doc.customer_name }}</div>
+			{% for line in d.bill_to.lines %}<div>{{ line }}</div>{% endfor %}
+			<div>{{ d.bill_to.state or "" }}</div>
+		</td>
+		<td>
+			<div class="b">Ship To :</div>
+			<div class="b">{{ doc.shipping_address_name and d.ship_to.title or doc.customer_name }}</div>
+			{% for line in d.ship_to.lines %}<div>{{ line }}</div>{% endfor %}
+			<div>Place of Supply: {{ doc.place_of_supply or "" }}</div>
+			{% if doc.contact_display or doc.contact_mobile %}
+			<div>
+				<span class="b">Ship to Contact:</span> {{ doc.contact_display or "" }}
+				{%- if doc.contact_mobile %}&nbsp;&nbsp;<span class="b">Contact Phone No :</span> {{ doc.contact_mobile }}{% endif %}
+			</div>
+			{% endif %}
+		</td>
+	</tr>
+	<tr>
+		<td>GST No. {{ d.bill_to.gstin or "" }}&nbsp;&nbsp;&nbsp;&nbsp;PAN No. {{ d.bill_to.pan or "" }}</td>
+		<td>GST No. {{ d.ship_to.gstin or "" }}&nbsp;&nbsp;&nbsp;&nbsp;PAN No. {{ d.ship_to.pan or "" }}</td>
+	</tr>
+</table>
+
+<!-- ============================ references ============================ -->
+<table class="refs">
+	<colgroup>
+		<col style="width: 30%"><col style="width: 20%"><col style="width: 30%"><col style="width: 20%">
+	</colgroup>
+	<tr>
+		<td><span class="b">Your Order Ref no:</span> {{ d.refs.po_no or "" }}</td>
+		<td><span class="b">Date :</span> {{ fmt_date(d.refs.po_date) }}</td>
+		<td><span class="b">Our Order Ref No:</span> {{ d.refs.sales_order or "" }}</td>
+		<td><span class="b">Date :</span> {{ fmt_date(d.refs.sales_order_date) }}</td>
+	</tr>
+	<tr>
+		<td><span class="b">Invoice No. :</span> {{ doc.name }}</td>
+		<td><span class="b">Date :</span> {{ fmt_date(doc.posting_date) }}</td>
+		<td><span class="b">D. C. No:</span> {{ d.refs.delivery_note or "" }}</td>
+		<td><span class="b">Date :</span> {{ fmt_date(d.refs.delivery_note_date) }}</td>
+	</tr>
+</table>
+
+<!-- ============================ items ============================ -->
+<table class="items">
+	<colgroup>
+		<col style="width: 9%"><col style="width: 23%"><col style="width: 4%"><col style="width: 4%">
+		<col style="width: 7%"><col style="width: 7%"><col style="width: 7%"><col style="width: 7%">
+		<col style="width: 6%"><col style="width: 6%"><col style="width: 6%"><col style="width: 7%">
+		<col style="width: 7%">
+	</colgroup>
+	<thead>
+		<tr>
+			<th>PRODUCT Sl No.<br>HSN / SAC No.</th>
+			<th>PARTICULARS</th>
+			<th>UOM</th>
+			<th>QTY</th>
+			<th>Unit Price</th>
+			<th>Line Amount</th>
+			<th>Line Discount Amount</th>
+			<th>Taxable Value</th>
+			<th>CGST %<br>Amount</th>
+			<th>SGST %<br>Amount</th>
+			<th>IGST %<br>Amount</th>
+			<th>TCS %<br>Amount</th>
+			<th>Net Value</th>
+		</tr>
+	</thead>
+	<tbody>
+		{% for row in d.rows %}
+		<tr class="line-1">
+			<td>{{ row.item_code }}</td>
+			<td>{{ row.description }}</td>
+			<td></td><td></td><td></td><td></td><td></td><td></td>
+			<td class="r">{{ money(row.cgst_rate) if row.cgst_rate else "" }}</td>
+			<td class="r">{{ money(row.sgst_rate) if row.sgst_rate else "" }}</td>
+			<td class="r">{{ money(row.igst_rate) if row.igst_rate else "" }}</td>
+			<td></td><td></td>
+		</tr>
+		<tr class="line-2">
+			<td>{{ row.hsn or "" }}</td>
+			<td></td>
+			<td class="c">{{ row.uom }}</td>
+			<td class="r">{{ row.qty | int if row.qty == row.qty | int else row.qty }}</td>
+			<td class="r">{{ money(row.rate) }}</td>
+			<td class="r">{{ money(row.amount) }}</td>
+			<td class="r">{{ money(row.discount) }}</td>
+			<td class="r">{{ money(row.taxable) }}</td>
+			<td class="r">{{ money(row.cgst) }}</td>
+			<td class="r">{{ money(row.sgst) }}</td>
+			<td class="r">{{ money(row.igst) }}</td>
+			<td class="r">{{ money(row.tcs) }}</td>
+			<td class="r">{{ money(row.net) }}</td>
+		</tr>
+		{% endfor %}
+		<tr class="total">
+			<td></td><td></td><td></td><td></td>
+			<td class="r">Total</td>
+			<td class="r">{{ money(d.totals.amount) }}</td>
+			<td class="r">{{ money(d.totals.discount) }}</td>
+			<td class="r">{{ money(d.totals.taxable) }}</td>
+			<td class="r">{{ money(d.totals.cgst) }}</td>
+			<td class="r">{{ money(d.totals.sgst) }}</td>
+			<td class="r">{{ money(d.totals.igst) }}</td>
+			<td class="r">{{ money(d.totals.tcs) }}</td>
+			<td class="r">{{ money(d.totals.net) }}</td>
+		</tr>
+	</tbody>
+</table>
+
+<!-- ============================ words, notes, terms ============================ -->
+<table>
+	<colgroup><col style="width: 15%"><col style="width: 85%"></colgroup>
+	<tr>
+		<td class="b">Amount in Words</td>
+		<td class="c">{{ doc.in_words or "" }}</td>
+	</tr>
+</table>
+
+<table>
+	<tr>
+		<td class="notes">
+			<div class="b">Note :</div>
+			{% if doc.remarks and doc.remarks != "No Remarks" %}<div>{{ doc.remarks }}</div>{% endif %}
+			{% if doc.terms %}<div>{{ doc.terms }}</div>{% endif %}
+		</td>
+	</tr>
+</table>
+
+<table>
+	<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>
+	<tr>
+		<td class="b">Terms &amp; Conditions as per Annexure:</td>
+		<td class="c b">Certified that the particulars given above are true and correct</td>
+	</tr>
+</table>
+
+{% if d.company.bank %}
+<table>
+	<tr>
+		<td>
+			<span class="b">Our Bank Details:</span>
+			{% for row in d.company.bank %}{{ row.label }}: {{ row.value }}{% if not loop.last %} , {% endif %}{% endfor %}
+		</td>
+	</tr>
+</table>
+{% endif %}
+
+<!-- ============================ foot ============================ -->
+<table class="foot">
+	<colgroup>
+		<col style="width: 14%"><col style="width: 16%"><col style="width: 18%"><col style="width: 18%">
+		<col style="width: 34%">
+	</colgroup>
+	<tr>
+		<td class="b">Invoice Copy</td>
+		<td>Original for Recipient</td>
+		<td>Duplicate for Transporter</td>
+		<td>Triplicate for Supplier</td>
+		<td class="sign-cell" rowspan="2">
+			<div>{{ d.company.name }}</div>
+			<div style="height: 30pt"></div>
+			<div class="b">Authorised Signatory</div>
+		</td>
+	</tr>
+	<tr>
+		<td colspan="4">Tax is Payable on Reverse Charge : {{ "Yes" if doc.is_reverse_charge else "No" }}</td>
+	</tr>
+</table>
+
+</div>

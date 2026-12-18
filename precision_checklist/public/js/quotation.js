@@ -1,10 +1,10 @@
-// "Check List" Order Type on Quotation: per-item billing / shipping address and place of
-// supply. Field setup: precision_checklist/setup.py; server side: precision_checklist/check_list.py
+// "Check List" Order Type on Quotation: a billing and a shipping address per item.
+// Field setup: precision_checklist/setup.py; server side: precision_checklist/check_list.py
 //
 // - item addresses are picked by hand from the selected customer's addresses
-// - an item's Place of Supply can only be the state of its billing or shipping address
-// - Create > Sales Order makes one Sales Order per combination of billing address,
-//   shipping address and place of supply, holding the items that share it
+// - Create > Sales Order makes one Sales Order per combination of billing and shipping
+//   address, holding the items that share it; India Compliance derives each order's Place
+//   of Supply from its billing address
 //
 // Frappe concatenates every app's form script for a doctype into one. Start with a plain
 // statement, not "(", so a previous script ending without a semicolon (e.g.
@@ -17,9 +17,8 @@ frappe.provide("precision_checklist");
 
 	const CHECK_LIST = "Check List";
 	const METHOD = "precision_checklist.check_list";
-	const POS_FIELD = "checklist_place_of_supply";
 	const ADDRESS_FIELDS = ["checklist_billing_address", "checklist_shipping_address"];
-	const CHECKLIST_COLUMNS = [...ADDRESS_FIELDS, POS_FIELD];
+	const CHECKLIST_COLUMNS = ADDRESS_FIELDS;
 
 	frappe.ui.form.on("Quotation", {
 		setup(frm) {
@@ -42,7 +41,6 @@ frappe.provide("precision_checklist");
 
 		onload_post_render(frm) {
 			toggle_checklist_columns(frm);
-			(frm.doc.items || []).forEach((row) => update_place_of_supply_options(frm, row));
 		},
 
 		order_type(frm) {
@@ -64,18 +62,8 @@ frappe.provide("precision_checklist");
 		},
 	});
 
-	frappe.ui.form.on("Quotation Item", {
-		checklist_billing_address(frm, cdt, cdn) {
-			update_place_of_supply_options(frm, locals[cdt][cdn]);
-		},
-
-		checklist_shipping_address(frm, cdt, cdn) {
-			update_place_of_supply_options(frm, locals[cdt][cdn]);
-		},
-	});
-
 	// ERPNext's "Create > Sales Order" button calls frm.cscript.make_sales_order; for a
-	// Check List quotation, make one Sales Order per billing / shipping / place of supply group.
+	// Check List quotation, make one Sales Order per billing / shipping address group.
 	function route_sales_order_button(frm) {
 		const cscript = frm.cscript;
 		if (!cscript || !cscript.make_sales_order || cscript.__checklist_sales_order) return;
@@ -108,7 +96,7 @@ frappe.provide("precision_checklist");
 		frappe.msgprint({
 			title: __("{0} Sales Orders created (draft)", [names.length]),
 			message:
-				__("One per combination of Billing Address, Shipping Address and Place of Supply:") +
+				__("One per combination of Billing Address and Shipping Address:") +
 				`<ul>${links}</ul>`,
 			indicator: "green",
 		});
@@ -119,6 +107,15 @@ frappe.provide("precision_checklist");
 	function toggle_checklist_columns(frm) {
 		const grid = frm.fields_dict.items && frm.fields_dict.items.grid;
 		if (!grid) return;
+
+		// Changing Order Type can land inside frappe's depends_on pass, where Grid.refresh()
+		// returns early on `frm.setting_dependency`. reset_grid() tears the columns down
+		// before calling it, so toggling there would drop the old columns and never draw
+		// the new ones. Wait for the pass to finish.
+		if (frm.setting_dependency) {
+			setTimeout(() => toggle_checklist_columns(frm), 0);
+			return;
+		}
 
 		keep_checklist_columns(frm, grid);
 		apply_checklist_columns(frm, grid);
@@ -148,71 +145,24 @@ frappe.provide("precision_checklist");
 
 	function apply_checklist_columns(frm, grid) {
 		const show = frm.doc.order_type === CHECK_LIST ? 1 : 0;
-		for (const df of grid.docfields || []) {
-			if (CHECKLIST_COLUMNS.includes(df.fieldname)) {
-				df.in_list_view = show;
-				df.columns = 2;
+
+		// The grid's own list, read through fields_map when the columns are worked out,
+		// plus every copy of it held elsewhere: a rendered row keeps its own docfields,
+		// and a user-configured column list is consulted in place of in_list_view. Miss
+		// one and that copy keeps the stale setting.
+		const lists = [grid.docfields, grid.user_defined_columns];
+		for (const row of grid.grid_rows || []) {
+			if (row && row.docfields) lists.push(row.docfields);
+		}
+
+		for (const docfields of lists) {
+			for (const df of docfields || []) {
+				if (CHECKLIST_COLUMNS.includes(df.fieldname)) {
+					df.in_list_view = show;
+					df.columns = 2;
+				}
 			}
 		}
 	}
 
-	// Limit the row's Place of Supply to the GST states of its billing / shipping address.
-	async function update_place_of_supply_options(frm, row) {
-		const addresses = ADDRESS_FIELDS.map((f) => row[f]).filter(Boolean);
-		const states = await get_address_states(addresses);
-
-		// no address picked yet, or no GST state on them: offer the full list
-		const options = states.length ? states : get_all_states(frm);
-		set_row_options(frm, row, options);
-
-		// a submitted document can't change; only offer the narrowed list there
-		if (frm.doc.docstatus !== 0) return;
-
-		if (row[POS_FIELD] && !options.includes(row[POS_FIELD])) {
-			await frappe.model.set_value(row.doctype, row.name, POS_FIELD, "");
-		}
-		if (states.length === 1 && row[POS_FIELD] !== states[0]) {
-			await frappe.model.set_value(row.doctype, row.name, POS_FIELD, states[0]);
-		}
-	}
-
-	// server matches the GST state, or the State text when that is blank ("Tamilnadu")
-	async function get_address_states(addresses) {
-		if (!addresses.length) return [];
-
-		const { message } = await frappe.call({
-			method: `${METHOD}.get_place_of_supply_options`,
-			args: { addresses },
-		});
-		return message || [];
-	}
-
-	function get_all_states(frm) {
-		const df = frappe.meta.get_docfield(frm.doctype, "place_of_supply");
-		return ((df && df.options) || "").split("\n").filter(Boolean);
-	}
-
-	function set_row_options(frm, row, options) {
-		// per-row docfield: used by controls the grid creates later for this row
-		const df = frappe.meta.get_docfield(row.doctype, POS_FIELD, row.name);
-		if (df) df.options = options.join("\n");
-
-		// controls already rendered for this row (grid cell and row form)
-		const grid_row = frm.fields_dict.items.grid.get_row(row.name);
-		if (!grid_row) return;
-
-		const grid_row_df = (grid_row.docfields || []).find((d) => d.fieldname === POS_FIELD);
-		if (grid_row_df) grid_row_df.options = options.join("\n");
-
-		const controls = [
-			grid_row.on_grid_fields_dict && grid_row.on_grid_fields_dict[POS_FIELD],
-			grid_row.grid_form && grid_row.grid_form.fields_dict[POS_FIELD],
-		];
-		for (const control of controls) {
-			if (control && control.set_data) {
-				control.df.options = options.join("\n");
-				control.set_data(options);
-			}
-		}
-	}
 })();

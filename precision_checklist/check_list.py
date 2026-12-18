@@ -3,11 +3,19 @@
 
 """The "Check List" Order Type on Quotation.
 
-A Check List quotation carries a billing address, shipping address and place of supply on
-every item row. The row fields are only shown and required for that Order Type; Frappe
-enforces mandatory_depends_on in the browser only, so `validate_quotation` enforces it on
-the server too. Create > Sales Order groups the rows by billing address, shipping address
-and place of supply, and makes one Sales Order per group with those values on its header.
+A Check List quotation carries a billing address and a shipping address on every item row.
+The row fields are only shown and required for that Order Type; Frappe enforces
+mandatory_depends_on in the browser only, so `validate_quotation` enforces it on the server
+too. Create > Sales Order groups the rows by the two addresses and makes one Sales Order per
+group with them on its header.
+
+Place of Supply is India Compliance's, not this app's. It used to be a third row field here,
+checked against the states of the row's two addresses; India Compliance derives the same
+thing from the billing address on each Sales Order this app creates, so the row field was
+one more thing to fill in for an answer the GST app already had.
+
+Both fields stay editable after submit, and `validate_after_submit` holds a submitted
+quotation's rows to the same rule -- see `setup.create_item_fields` and `hooks.doc_events`.
 """
 
 import frappe
@@ -19,11 +27,10 @@ CHECK_LIST = "Check List"
 ITEM_FIELDS = {
 	"checklist_billing_address": "Billing Address",
 	"checklist_shipping_address": "Shipping Address",
-	"checklist_place_of_supply": "Place of Supply",
 }
-ADDRESS_FIELDS = ("checklist_billing_address", "checklist_shipping_address")
+ADDRESS_FIELDS = tuple(ITEM_FIELDS)
 # rows sharing these values go on one Sales Order
-GROUP_FIELDS = (*ADDRESS_FIELDS, "checklist_place_of_supply")
+GROUP_FIELDS = ADDRESS_FIELDS
 
 
 # ---------------------------------------------------------------------------------------
@@ -32,11 +39,77 @@ GROUP_FIELDS = (*ADDRESS_FIELDS, "checklist_place_of_supply")
 
 
 def validate_quotation(doc, method=None) -> None:
+	"""Quotation validate hook: every item row is checked."""
+	check_rows(doc, doc.items)
+
+
+def validate_after_submit(doc, method=None) -> None:
+	"""Quotation before_update_after_submit hook: the rows this save adds or changes.
+
+	Saving a submitted quotation runs this instead of validate. Two things reach it. The
+	three fields are allow_on_submit, so they can be corrected on the document itself; and
+	ERPNext's "Update Items" ends in such a save, building its rows from its own dialog's
+	fields -- item code, qty, rate, uom, description -- so a row added there arrives with
+	none of the three.
+
+	Rows this save leaves alone are not checked, even when they are incomplete. A
+	quotation whose rows were blanked before is still a document that has to be set as
+	Lost, deactivated or otherwise saved, and refusing that would not fix the rows.
+	"""
+	check_rows(doc, changed_rows(doc))
+
+
+def check_rows(doc, rows) -> None:
+	"""The Check List rules, over the given item rows of `doc`."""
 	if doc.order_type != CHECK_LIST:
 		return
 
+	rows = list(rows)
+	if not rows:
+		return
+
+	validate_mandatory(rows)
+	validate_party_addresses(doc, rows)
+
+
+def changed_rows(doc) -> list:
+	"""Item rows this save adds or writes to.
+
+	A row can be touched in two ways. The document may carry a value the database does not
+	have yet -- an edit to one of the three fields on the quotation itself. Or the row may
+	already have been written: ERPNext's "Update Items" inserts and saves each child row
+	before saving the parent, so by the time this runs the database agrees with the
+	document. Those are the rows written after the parent's stored modified, which this
+	save has not replaced yet; an ordinary save stamps a parent and its children alike.
+	"""
+
+	def values(row):
+		return tuple(row.get(f) or "" for f in ITEM_FIELDS)
+
+	parent_modified = frappe.db.get_value("Quotation", doc.name, "modified")
+	stored = {
+		row.name: row
+		for row in frappe.get_all(
+			"Quotation Item",
+			filters={"parent": doc.name, "parenttype": "Quotation"},
+			fields=["name", "modified", *ITEM_FIELDS],
+		)
+	}
+
+	def touched(row):
+		was = stored.get(row.name)
+		if was is None:  # a row the database does not have at all
+			return True
+		if values(was) != values(row):
+			return True
+		return bool(parent_modified) and was.modified > parent_modified
+
+	return [row for row in doc.items if touched(row)]
+
+
+def validate_mandatory(rows) -> None:
 	missing = []
-	for row in doc.items:
+	for row in rows:
 		labels = [_(label) for fieldname, label in ITEM_FIELDS.items() if not row.get(fieldname)]
 		if labels:
 			missing.append(_("Row #{0}: {1}").format(row.idx, ", ".join(labels)))
@@ -49,13 +122,10 @@ def validate_quotation(doc, method=None) -> None:
 			title=_("Missing Item Details"),
 		)
 
-	validate_party_addresses(doc)
-	validate_place_of_supply(doc)
 
-
-def validate_party_addresses(doc) -> None:
+def validate_party_addresses(doc, rows) -> None:
 	"""Item billing / shipping addresses must belong to the quotation's customer (or lead)."""
-	used = {row.get(f) for row in doc.items for f in ADDRESS_FIELDS} - {None, ""}
+	used = {row.get(f) for row in rows for f in ADDRESS_FIELDS} - {None, ""}
 	if not used:
 		return
 
@@ -75,7 +145,7 @@ def validate_party_addresses(doc) -> None:
 
 	wrong = [
 		_("Row #{0}: {1} {2}").format(row.idx, _(ITEM_FIELDS[f]), frappe.bold(row.get(f)))
-		for row in doc.items
+		for row in rows
 		for f in ADDRESS_FIELDS
 		if row.get(f) and row.get(f) not in party_addresses
 	]
@@ -88,82 +158,16 @@ def validate_party_addresses(doc) -> None:
 		)
 
 
-def validate_place_of_supply(doc) -> None:
-	"""An item's Place of Supply must be the GST state of its billing or shipping address."""
-	states = get_address_states(row.get(f) for row in doc.items for f in ADDRESS_FIELDS)
-
-	wrong = []
-	for row in doc.items:
-		allowed = {states[a] for a in (row.get(f) for f in ADDRESS_FIELDS) if a in states}
-		# addresses without a GST state (e.g. overseas) leave the choice open
-		if allowed and row.get("checklist_place_of_supply") not in allowed:
-			wrong.append(
-				_("Row #{0}: {1} (allowed: {2})").format(
-					row.idx, frappe.bold(row.get("checklist_place_of_supply")), ", ".join(sorted(allowed))
-				)
-			)
-
-	if wrong:
-		frappe.throw(
-			_("Place of Supply must be the state of the item's billing or shipping address:")
-			+ "<br><br>"
-			+ "<br>".join(wrong),
-			title=_("Invalid Place of Supply"),
-		)
-
-
 # ---------------------------------------------------------------------------------------
-# Place of Supply options
-# ---------------------------------------------------------------------------------------
-
-
-@frappe.whitelist()
-def get_place_of_supply_options(addresses: list[str] | str) -> list[str]:
-	"""Place of Supply values ("33-Tamil Nadu") for the given addresses' states."""
-	addresses = frappe.parse_json(addresses) if isinstance(addresses, str) else addresses
-	for name in addresses:
-		frappe.has_permission("Address", "read", name, throw=True)
-	return sorted(set(get_address_states(addresses).values()))
-
-
-def get_address_states(addresses) -> dict[str, str]:
-	"""Address name -> "NN-State". Uses India Compliance's GST state, else matches the
-	free-text State ignoring spaces and case, so "Tamilnadu" still means 33-Tamil Nadu."""
-	names = [a for a in set(addresses or []) if a]
-	if not names:
-		return {}
-
-	try:
-		from india_compliance.gst_india.constants import STATE_NUMBERS
-	except ImportError:
-		STATE_NUMBERS = {}
-
-	def normalise(state):
-		return "".join((state or "").split()).lower()
-
-	by_name = {normalise(state): (state, number) for state, number in STATE_NUMBERS.items()}
-	has_gst_state = frappe.get_meta("Address").has_field("gst_state")
-	fields = ["name", "state"] + (["gst_state", "gst_state_number"] if has_gst_state else [])
-
-	out = {}
-	for d in frappe.get_all("Address", filters={"name": ("in", names)}, fields=fields):
-		if d.get("gst_state") and d.get("gst_state_number"):
-			out[d.name] = f"{d.gst_state_number}-{d.gst_state}"
-		elif match := by_name.get(normalise(d.state)):
-			out[d.name] = f"{match[1]}-{match[0]}"
-	return out
-
-
-# ---------------------------------------------------------------------------------------
-# Sales Orders: one per billing address + shipping address + place of supply
+# Sales Orders: one per billing address + shipping address
 # ---------------------------------------------------------------------------------------
 
 
 @frappe.whitelist()
 def make_sales_orders(source_name: str) -> list[str]:
 	"""Draft Sales Orders for a submitted Check List quotation: one per distinct combination
-	of billing address, shipping address and place of supply, holding the item rows that
-	share it, with those values on the Sales Order header. Returns the new Sales Order names."""
+	of billing address and shipping address, holding the item rows that share it, with those
+	addresses on the Sales Order header. Returns the new Sales Order names."""
 	from erpnext.selling.doctype.quotation.mapper import make_sales_order
 
 	quotation = frappe.get_doc("Quotation", source_name)
@@ -199,11 +203,11 @@ def make_sales_orders(source_name: str) -> list[str]:
 	# ERPNext's mapper drops alternative and already-ordered rows (empty result -> skipped)
 	# and maps only the qty left to order
 	created = []
-	for (billing, shipping, place_of_supply), row_names in groups.items():
+	for (billing, shipping), row_names in groups.items():
 		so = make_sales_order(source_name, args={"filtered_children": row_names})
 		if not so.items:
 			continue
-		apply_row_addresses(so, billing, shipping, place_of_supply)
+		apply_row_addresses(so, billing, shipping)
 		so.insert()
 		created.append(so.name)
 
@@ -212,13 +216,19 @@ def make_sales_orders(source_name: str) -> list[str]:
 	return created
 
 
-def apply_row_addresses(so, billing, shipping, place_of_supply) -> None:
-	"""Header addresses / place of supply from the group's rows, and the GST taxes they imply."""
-	from frappe.contacts.doctype.address.address import get_address_display
+def apply_row_addresses(so, billing, shipping) -> None:
+	"""Header addresses from the group's rows, and the GST the billing address implies.
 
-	address_fields = ["gstin", "gst_category"] if frappe.get_meta("Address").has_field("gstin") else []
-	billing_details = (
-		frappe.db.get_value("Address", billing, address_fields, as_dict=True) if address_fields else None
+	The place of supply is India Compliance's answer, not this app's: `get_gst_details`
+	works it out from the billing address when the document does not already name one, and
+	hands it back along with the taxes that follow from it. Passing one in would only be
+	this app guessing at what that app is about to compute.
+	"""
+	from frappe.contacts.doctype.address.address import get_address_display
+	from india_compliance.gst_india.overrides.transaction import get_gst_details
+
+	billing_details = frappe.db.get_value(
+		"Address", billing, ["gstin", "gst_category"], as_dict=True
 	) or frappe._dict()
 
 	so.update(
@@ -227,23 +237,20 @@ def apply_row_addresses(so, billing, shipping, place_of_supply) -> None:
 			"address_display": get_address_display(billing),
 			"shipping_address_name": shipping,
 			"shipping_address": get_address_display(shipping),
+			"billing_address_gstin": billing_details.get("gstin"),
 		}
 	)
-
-	try:
-		from india_compliance.gst_india.overrides.transaction import get_gst_details
-	except ImportError:
-		so.calculate_taxes_and_totals()
-		return
-
-	so.update({"billing_address_gstin": billing_details.get("gstin"), "place_of_supply": place_of_supply})
 	if billing_details.get("gst_category"):
 		so.gst_category = billing_details.gst_category
 
-	# the quotation's tax category (e.g. Out-State) may not fit this row's place of
-	# supply; clear it so the template follows the place of supply (IGST vs CGST+SGST)
+	# The quotation's own place of supply and tax category were worked out for its billing
+	# address, which is not this group's; clear both so they are derived afresh here
+	# (IGST vs CGST+SGST follows the place of supply).
+	so.place_of_supply = ""
 	so.tax_category = ""
 	gst = get_gst_details(so.as_dict(), so.doctype, so.company)
+	if gst.get("place_of_supply"):
+		so.place_of_supply = gst.place_of_supply
 	if gst.get("taxes_and_charges"):
 		so.taxes_and_charges = gst.taxes_and_charges
 		so.tax_category = frappe.db.get_value(

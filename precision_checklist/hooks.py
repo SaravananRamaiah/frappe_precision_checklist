@@ -12,8 +12,11 @@ use_json_request_body = True
 # Apps
 # ------------------
 
-# Check List extends ERPNext's Quotation and Sales Order.
-required_apps = ["erpnext"]
+# Check List extends ERPNext's Quotation and Sales Order, and India Compliance owns the GST
+# side of both: the Place of Supply this app once kept per item row is that app's field now,
+# and `check_list.apply_row_addresses` asks it which taxes a Sales Order's addresses imply.
+# The name, not the repository path, is what the installer matches an installed app against.
+required_apps = ["erpnext", "india_compliance"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -65,7 +68,18 @@ doctype_js = {
 	],
 	"Sales Order": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
 	"Sales Invoice": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
+	"Customer": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
 }
+
+# Accounting Dimensions
+# ---------------------
+# frappe.get_hooks merges this list with ERPNext's, which names every doctype a dimension's
+# field is created on. ERPNext lists Sales Order, Sales Order Item and Supplier Quotation
+# but not the selling Quotation, so a quotation carries no dimension at all and the Sales
+# Order starts empty. See precision_checklist/accounting_dimensions.py, which supplies the
+# section the fields hang on and Cost Center and Project alongside them.
+accounting_dimension_doctypes = ["Quotation", "Quotation Item"]
+
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -108,10 +122,15 @@ doctype_js = {
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "precision_checklist.utils.jinja_methods",
-# 	"filters": "precision_checklist.utils.jinja_filters"
-# }
+
+# One method only: the Precision Tax Invoice template calls `tax_invoice(doc)` for everything
+# it prints. Its number and date formatters ride on the returned context instead of being
+# registered here -- `money` and `date` are names another app could well want for its own.
+jinja = {
+	"methods": [
+		"precision_checklist.invoice_print.tax_invoice",
+	],
+}
 
 # Installation
 # ------------
@@ -191,6 +210,17 @@ before_uninstall = "precision_checklist.setup.before_uninstall"
 # 	"Event": "frappe.desk.doctype.event.event.has_permission",
 # }
 
+# Request / job setup
+# -------------------
+
+# Point India Compliance's e-Invoice client at Adaequare when GST Settings names it as the
+# GSP. `EInvoiceAPI.create` is a classmethod choosing between that app's own two subclasses,
+# with no hook to extend it, so `adaequare.patch` wraps it. It is idempotent and cheap;
+# hooked on both so web requests and background workers (bulk e-invoice generation runs in a
+# job) come out the same way.
+before_request = ["precision_checklist.adaequare.patch"]
+before_job = ["precision_checklist.adaequare.patch"]
+
 # Document Events
 # ---------------
 # Hook on document methods and events
@@ -199,12 +229,20 @@ doc_events = {
 	"Quotation": {
 		"validate": [
 			"precision_checklist.check_list.validate_quotation",
+			# before the two checks below, so what it fills is checked like anything else
+			"precision_checklist.business_unit.fill_from_customer",
 			"precision_checklist.strategic_business_unit.validate",
 			"precision_checklist.business_unit.validate",
 		],
+		# saving a submitted document runs this instead of validate
+		"before_update_after_submit": "precision_checklist.check_list.validate_after_submit",
 	},
 	"Sales Order": {
 		"validate": [
+			# as on a Quotation, before the two checks below. A Sales Order raised on its own
+			# demands a Strategic Business Unit, so without this one could not be saved
+			# without retyping what the customer is already tagged with.
+			"precision_checklist.business_unit.fill_from_customer",
 			"precision_checklist.strategic_business_unit.validate",
 			"precision_checklist.business_unit.validate",
 		],
@@ -215,6 +253,15 @@ doc_events = {
 			"precision_checklist.business_unit.validate",
 		],
 	},
+	"Customer": {
+		"validate": [
+			"precision_checklist.strategic_business_unit.validate",
+			"precision_checklist.business_unit.validate",
+		],
+	},
+	# a GSP vendor is no use without the endpoint and credentials that reach it, and
+	# mandatory_depends_on is a browser-side rule only
+	"GST Settings": {"validate": "precision_checklist.gsp.validate"},
 }
 
 # Scheduled Tasks

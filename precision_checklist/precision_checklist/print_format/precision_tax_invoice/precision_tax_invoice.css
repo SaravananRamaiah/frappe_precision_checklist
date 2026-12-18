@@ -1,0 +1,187 @@
+/* Precision Tax Invoice: a bordered grid, landscape, one hairline between every cell.
+ *
+ * No @page rule here on purpose. The page is set on the Print Format itself (paper_size
+ * Custom, 297x210), and an @page of our own competes with it -- Frappe reads @page only
+ * when the format leaves paper_size blank, and the two together spilled onto a second
+ * sheet. Change the page size in precision_tax_invoice.json, not here.
+ */
+
+/* On screen only: give the page its real shape.
+ *
+ * The desk print view embeds /printpreview, which for a Jinja format renders the body
+ * without the page CSS that /printview generates from paper_size. What is left is
+ * Frappe's own portrait page -- `.print-format` is capped at 8.3in wide and floored at
+ * 11.69in tall -- so this landscape format reads as portrait, the numeric columns cram,
+ * and the floor alone makes the preview claim a second page. Frappe has a `.landscape`
+ * class for exactly this, but only its report templates ever set it; a document format
+ * has no hook, so the page is sized here.
+ *
+ * Screen only. Printing and PDF take the page from the Print Format (paper_size Custom,
+ * 297x210) and are untouched by this block.
+ */
+@media screen {
+	body {
+		width: 297mm;
+		margin: 0 auto;
+		padding: 0;
+		background: #fff;
+	}
+
+	.print-format {
+		max-width: none;
+		min-height: 210mm;
+		margin: 0;
+		padding: 5mm;
+	}
+}
+
+.pti {
+	font-family: Arial, Helvetica, sans-serif;
+	font-size: 8pt;
+	color: #000;
+	width: 100%;
+}
+
+.pti table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+.pti td,
+.pti th {
+	border: 0.6pt solid #000;
+	padding: 1.5pt 3pt;
+	vertical-align: top;
+	word-wrap: break-word;
+	overflow-wrap: break-word;
+}
+
+/* the whole invoice is one outer box: inner tables must not double the border */
+.pti .grid > tbody > tr > td {
+	padding: 0;
+	border: 0;
+}
+
+.pti .b {
+	font-weight: bold;
+}
+.pti .r {
+	text-align: right;
+}
+.pti .c {
+	text-align: center;
+}
+.pti .nb {
+	border: 0 !important;
+}
+
+/* ---- header ---- */
+
+.pti .doc-title {
+	font-size: 13pt;
+	font-weight: bold;
+	text-align: center;
+	letter-spacing: 0.5pt;
+}
+
+.pti .co-name {
+	font-size: 11pt;
+	font-weight: bold;
+	text-align: center;
+}
+
+.pti .co-line {
+	text-align: center;
+	line-height: 1.35;
+}
+
+.pti .qr-cell {
+	width: 92pt;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.pti .qr-cell img {
+	width: 86pt;
+	height: 86pt;
+}
+
+.pti .logo-cell {
+	width: 110pt;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.pti .logo-cell img {
+	max-width: 100pt;
+	max-height: 60pt;
+}
+
+.pti .page-no {
+	text-align: right;
+	font-weight: bold;
+	white-space: nowrap;
+}
+
+.pti .irn {
+	text-align: center;
+	font-size: 6.5pt;
+	word-break: break-all;
+	border-top: 0.6pt solid #000;
+	margin-top: 1pt;
+	padding-top: 1pt;
+}
+
+/* ---- items ---- */
+
+.pti .items th {
+	font-weight: bold;
+	text-align: center;
+	vertical-align: middle;
+	line-height: 1.15;
+}
+
+.pti .items td {
+	line-height: 1.2;
+}
+
+/* the two lines of one item are a single visual row: no rule between them */
+.pti .items tr.line-1 td {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+.pti .items tr.line-2 td {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.pti .items tr.total td {
+	font-weight: bold;
+}
+
+/* ---- blocks below the grid ---- */
+
+.pti .notes {
+	height: 48pt;
+	vertical-align: top;
+}
+
+.pti .sign-cell {
+	text-align: center;
+	height: 44pt;
+	vertical-align: bottom;
+}
+
+.pti .sign-cell img {
+	max-height: 38pt;
+}
+
+.pti .sandbox {
+	text-align: center;
+	font-weight: bold;
+	border: 0.6pt solid #000;
+	border-bottom: 0;
+	padding: 2pt;
+}
