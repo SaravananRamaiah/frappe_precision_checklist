@@ -49,194 +49,192 @@ GATE_SENTINEL = "precision-checklist-direct-gsp"
 
 
 def is_active() -> bool:
-    """True when GST Settings points e-Invoicing at Adaequare."""
-    return frappe.get_cached_value("GST Settings", "GST Settings", gsp.VENDOR) == VENDOR
+	"""True when GST Settings points e-Invoicing at Adaequare."""
+	return frappe.get_cached_value("GST Settings", "GST Settings", gsp.VENDOR) == VENDOR
 
 
 # ---------------------------------------------------------------- gateway auth
 
 
 def get_token(force: bool = False) -> str:
-    """Fetch (and cache) an Adaequare gateway bearer token."""
-    cache = frappe.cache()
+	"""Fetch (and cache) an Adaequare gateway bearer token."""
+	cache = frappe.cache()
 
-    if not force and (token := cache.get_value(TOKEN_CACHE_KEY)):
-        return token
+	if not force and (token := cache.get_value(TOKEN_CACHE_KEY)):
+		return token
 
-    credentials = gsp.credentials()
-    missing = [
-        label
-        for field, label in (("client_id", "Client Id"), ("client_secret", "Client Secret"))
-        if not credentials.get(field)
-    ]
-    if missing:
-        frappe.throw(
-            _("Set the GSP {0} in GST Settings before generating an e-Invoice.").format(
-                ", ".join(missing)
-            ),
-            title=_("Adaequare Credentials Missing"),
-        )
+	credentials = gsp.credentials()
+	missing = [
+		label
+		for field, label in (("client_id", "Client Id"), ("client_secret", "Client Secret"))
+		if not credentials.get(field)
+	]
+	if missing:
+		frappe.throw(
+			_("Set the GSP {0} in GST Settings before generating an e-Invoice.").format(", ".join(missing)),
+			title=_("Adaequare Credentials Missing"),
+		)
 
-    try:
-        response = requests.post(
-            urljoin(BASE_URL, TOKEN_ENDPOINT),
-            params={"grant_type": "token"},
-            headers={
-                "gspappid": credentials.client_id,
-                "gspappsecret": credentials.client_secret,
-            },
-            timeout=TIMEOUT,
-        )
-    except requests.exceptions.RequestException as e:
-        frappe.throw(
-            _("Could not reach Adaequare to authenticate: {0}").format(str(e)),
-            title=_("GSP Connection Error"),
-        )
+	try:
+		response = requests.post(
+			urljoin(BASE_URL, TOKEN_ENDPOINT),
+			params={"grant_type": "token"},
+			headers={
+				"gspappid": credentials.client_id,
+				"gspappsecret": credentials.client_secret,
+			},
+			timeout=TIMEOUT,
+		)
+	except requests.exceptions.RequestException as e:
+		frappe.throw(
+			_("Could not reach Adaequare to authenticate: {0}").format(str(e)),
+			title=_("GSP Connection Error"),
+		)
 
-    payload = {}
-    try:
-        payload = response.json()
-    except ValueError:
-        pass
+	payload = {}
+	try:
+		payload = response.json()
+	except ValueError:
+		pass
 
-    token = payload.get("access_token")
-    if not token:
-        frappe.throw(
-            _("Adaequare refused the GSP credentials (HTTP {0}): {1}").format(
-                response.status_code,
-                payload.get("error_description") or payload.get("error") or response.text[:200],
-            ),
-            title=_("GSP Authentication Failed"),
-        )
+	token = payload.get("access_token")
+	if not token:
+		frappe.throw(
+			_("Adaequare refused the GSP credentials (HTTP {0}): {1}").format(
+				response.status_code,
+				payload.get("error_description") or payload.get("error") or response.text[:200],
+			),
+			title=_("GSP Authentication Failed"),
+		)
 
-    ttl = min(int(payload.get("expires_in") or 0) - TOKEN_REFRESH_MARGIN, MAX_TOKEN_TTL)
-    if ttl > 0:
-        cache.set_value(TOKEN_CACHE_KEY, token, expires_in_sec=ttl)
+	ttl = min(int(payload.get("expires_in") or 0) - TOKEN_REFRESH_MARGIN, MAX_TOKEN_TTL)
+	if ttl > 0:
+		cache.set_value(TOKEN_CACHE_KEY, token, expires_in_sec=ttl)
 
-    return token
+	return token
 
 
 def clear_token() -> None:
-    frappe.cache().delete_value(TOKEN_CACHE_KEY)
+	frappe.cache().delete_value(TOKEN_CACHE_KEY)
 
 
 # ------------------------------------------------------------------ API client
 
 
 def _build():
-    """Import India Compliance lazily, so hooks still load without it."""
-    from india_compliance.gst_india.api_classes.nic.auth import Auth
-    from india_compliance.gst_india.api_classes.nic.e_invoice import (
-        EInvoiceAPI,
-        EnrichedEInvoiceAPI,
-    )
+	"""Import India Compliance lazily, so hooks still load without it."""
+	from india_compliance.gst_india.api_classes.nic.auth import Auth
+	from india_compliance.gst_india.api_classes.nic.e_invoice import (
+		EInvoiceAPI,
+		EnrichedEInvoiceAPI,
+	)
 
-    class AdaequareAuth(Auth):
-        """Gateway auth only.
+	class AdaequareAuth(Auth):
+		"""Gateway auth only.
 
-        In enriched mode the GSP owns the NIC session, encryption and
-        decryption, so there is nothing else to negotiate -- the per-GSTIN
-        ``gstin`` / ``user_name`` / ``password`` headers India Compliance
-        already sets are the whole NIC-level handshake.
-        """
+		In enriched mode the GSP owns the NIC session, encryption and
+		decryption, so there is nothing else to negotiate -- the per-GSTIN
+		``gstin`` / ``user_name`` / ``password`` headers India Compliance
+		already sets are the whole NIC-level handshake.
+		"""
 
-        def prepare_request(self, request_args):
-            request_args.headers["Authorization"] = f"Bearer {get_token()}"
+		def prepare_request(self, request_args):
+			request_args.headers["Authorization"] = f"Bearer {get_token()}"
 
-    class AdaequareEInvoiceAPI(EnrichedEInvoiceAPI):
-        def __init__(self, *args, **kwargs):
-            self._refreshed_token = False
-            with _reseller_gate():
-                super().__init__(*args, **kwargs)
+	class AdaequareEInvoiceAPI(EnrichedEInvoiceAPI):
+		def __init__(self, *args, **kwargs):
+			self._refreshed_token = False
+			with _reseller_gate():
+				super().__init__(*args, **kwargs)
 
-        def setup(self, doc=None, *, company_gstin=None):
-            super().setup(doc, company_gstin=company_gstin)
+		def setup(self, doc=None, *, company_gstin=None):
+			super().setup(doc, company_gstin=company_gstin)
 
-            # the reseller's key is not ours to send to Adaequare
-            self.default_headers.pop("x-api-key", None)
+			# the reseller's key is not ours to send to Adaequare
+			self.default_headers.pop("x-api-key", None)
 
-            self.auth_strategy = AdaequareAuth(self)
+			self.auth_strategy = AdaequareAuth(self)
 
-        def get_url(self, *parts):
-            parts = [part for part in parts if part]
+		def get_url(self, *parts):
+			parts = [part for part in parts if part]
 
-            if parts and parts[0].startswith("https"):
-                return parts[0]
+			if parts and parts[0].startswith("https"):
+				return parts[0]
 
-            prefix = [SANDBOX_SEGMENT] if self.sandbox_mode else []
-            prefix.append(ENRICHED_SEGMENT)
+			prefix = [SANDBOX_SEGMENT] if self.sandbox_mode else []
+			prefix.append(ENRICHED_SEGMENT)
 
-            if self.BASE_PATH:
-                prefix.append(self.BASE_PATH)
+			if self.BASE_PATH:
+				prefix.append(self.BASE_PATH)
 
-            return urljoin(BASE_URL, "/".join(part.strip("/") for part in prefix + parts))
+			return urljoin(BASE_URL, "/".join(part.strip("/") for part in prefix + parts))
 
-        def handle_http_code(self, status_code, response_json):
-            self._unauthorized = status_code == 401
-            return super().handle_http_code(status_code, response_json)
+		def handle_http_code(self, status_code, response_json):
+			self._unauthorized = status_code == 401
+			return super().handle_http_code(status_code, response_json)
 
-        def _make_request(self, method, endpoint="", params=None, headers=None, json=None):
-            self._unauthorized = False
-            try:
-                return super()._make_request(method, endpoint, params, headers, json)
-            except Exception:
-                # a rotated client secret leaves a dead token in the cache
-                if not self._unauthorized or self._refreshed_token:
-                    raise
+		def _make_request(self, method, endpoint="", params=None, headers=None, json=None):
+			self._unauthorized = False
+			try:
+				return super()._make_request(method, endpoint, params, headers, json)
+			except Exception:
+				# a rotated client secret leaves a dead token in the cache
+				if not self._unauthorized or self._refreshed_token:
+					raise
 
-                self._refreshed_token = True
-                get_token(force=True)
-                return super()._make_request(method, endpoint, params, headers, json)
+				self._refreshed_token = True
+				get_token(force=True)
+				return super()._make_request(method, endpoint, params, headers, json)
 
-    return EInvoiceAPI, AdaequareEInvoiceAPI
+	return EInvoiceAPI, AdaequareEInvoiceAPI
 
 
 class _reseller_gate:
-    """Satisfy BaseAPI's India Compliance subscription check.
+	"""Satisfy BaseAPI's India Compliance subscription check.
 
-    ``is_api_enabled`` demands ``api_secret`` or ``conf.ic_api_secret``. Both
-    are keys for the reseller we are bypassing, so a site driving Adaequare
-    directly has neither. The sentinel lives only for the constructor call.
-    """
+	``is_api_enabled`` demands ``api_secret`` or ``conf.ic_api_secret``. Both
+	are keys for the reseller we are bypassing, so a site driving Adaequare
+	directly has neither. The sentinel lives only for the constructor call.
+	"""
 
-    def __enter__(self):
-        self.original = frappe.conf.get("ic_api_secret")
-        if not self.original:
-            frappe.conf.ic_api_secret = GATE_SENTINEL
-        return self
+	def __enter__(self):
+		self.original = frappe.conf.get("ic_api_secret")
+		if not self.original:
+			frappe.conf.ic_api_secret = GATE_SENTINEL
+		return self
 
-    def __exit__(self, *exc):
-        if not self.original:
-            frappe.conf.pop("ic_api_secret", None)
-        return False
+	def __exit__(self, *exc):
+		if not self.original:
+			frappe.conf.pop("ic_api_secret", None)
+		return False
 
 
 # --------------------------------------------------------------------- routing
 
 
 def patch(*args, **kwargs) -> None:
-    """Route ``EInvoiceAPI.create`` to Adaequare when the GSP tab says so.
+	"""Route ``EInvoiceAPI.create`` to Adaequare when the GSP tab says so.
 
-    India Compliance offers no hook here -- ``create`` is a classmethod that
-    picks between its own two subclasses -- so this wraps it. Idempotent, and
-    called from ``before_request`` / ``before_job`` to cover web and worker
-    processes alike.
-    """
-    try:
-        EInvoiceAPI, AdaequareEInvoiceAPI = _build()
-    except ImportError:
-        return
+	India Compliance offers no hook here -- ``create`` is a classmethod that
+	picks between its own two subclasses -- so this wraps it. Idempotent, and
+	called from ``before_request`` / ``before_job`` to cover web and worker
+	processes alike.
+	"""
+	try:
+		EInvoiceAPI, AdaequareEInvoiceAPI = _build()
+	except ImportError:
+		return
 
-    if getattr(EInvoiceAPI.create, "_precision_checklist_patched", False):
-        return
+	if getattr(EInvoiceAPI.create, "_precision_checklist_patched", False):
+		return
 
-    original = EInvoiceAPI.__dict__["create"].__func__
+	original = EInvoiceAPI.__dict__["create"].__func__
 
-    def create(cls, *args, **kwargs):
-        if cls is EInvoiceAPI and is_active():
-            return AdaequareEInvoiceAPI(*args, **kwargs)
+	def create(cls, *args, **kwargs):
+		if cls is EInvoiceAPI and is_active():
+			return AdaequareEInvoiceAPI(*args, **kwargs)
 
-        return original(cls, *args, **kwargs)
+		return original(cls, *args, **kwargs)
 
-    create._precision_checklist_patched = True
-    EInvoiceAPI.create = classmethod(create)
+	create._precision_checklist_patched = True
+	EInvoiceAPI.create = classmethod(create)

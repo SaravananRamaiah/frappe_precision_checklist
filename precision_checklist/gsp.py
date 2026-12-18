@@ -109,7 +109,9 @@ def custom_fields() -> dict[str, list[dict]]:
 				"insert_after": VENDOR,
 				"depends_on": HAS_VENDOR,
 				"mandatory_depends_on": HAS_VENDOR,
-				"description": _("The vendor's endpoint, e.g. https://gsp.example.com/test/enriched/ei/api/invoice"),
+				"description": _(
+					"The vendor's endpoint, e.g. https://gsp.example.com/test/enriched/ei/api/invoice"
+				),
 				"module": MODULE,
 			},
 			{

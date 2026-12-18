@@ -134,7 +134,9 @@ def validate(doc, method=None) -> None:
 
 	# only on change, so a later disable doesn't block submitting or amending old drafts
 	if details.disabled and doc.has_value_changed(FIELDNAME):
-		frappe.throw(_("{0} {1} is disabled").format(_(SBU), frappe.bold(sbu)), title=_("Disabled {0}").format(_(SBU)))
+		frappe.throw(
+			_("{0} {1} is disabled").format(_(SBU), frappe.bold(sbu)), title=_("Disabled {0}").format(_(SBU))
+		)
 
 	if not details.all_companies and doc.get("company") and details.company != doc.company:
 		frappe.throw(

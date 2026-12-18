@@ -227,9 +227,9 @@ def apply_row_addresses(so, billing, shipping) -> None:
 	from frappe.contacts.doctype.address.address import get_address_display
 	from india_compliance.gst_india.overrides.transaction import get_gst_details
 
-	billing_details = frappe.db.get_value(
-		"Address", billing, ["gstin", "gst_category"], as_dict=True
-	) or frappe._dict()
+	billing_details = (
+		frappe.db.get_value("Address", billing, ["gstin", "gst_category"], as_dict=True) or frappe._dict()
+	)
 
 	so.update(
 		{

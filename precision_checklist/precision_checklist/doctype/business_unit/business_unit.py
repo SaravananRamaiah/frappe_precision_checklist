@@ -37,11 +37,16 @@ class BusinessUnit(Document):
 			return
 
 		sbu = frappe.db.get_value(
-			"Strategic Business Unit", self.strategic_business_unit, ["company", "all_companies"], as_dict=True
+			"Strategic Business Unit",
+			self.strategic_business_unit,
+			["company", "all_companies"],
+			as_dict=True,
 		)
 		if sbu and not sbu.all_companies and sbu.company != self.company:
 			frappe.throw(
 				_("Strategic Business Unit {0} belongs to company {1}, not {2}").format(
-					frappe.bold(self.strategic_business_unit), frappe.bold(sbu.company), frappe.bold(self.company)
+					frappe.bold(self.strategic_business_unit),
+					frappe.bold(sbu.company),
+					frappe.bold(self.company),
 				)
 			)

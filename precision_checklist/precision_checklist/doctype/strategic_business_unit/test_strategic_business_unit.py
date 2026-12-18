@@ -38,7 +38,9 @@ class TestStrategicBusinessUnit(IntegrationTestCase):
 
 		offered = {
 			row[0]
-			for row in sbu_query("Strategic Business Unit", "_Test SBU", "name", 0, 20, {"company": company[0]})
+			for row in sbu_query(
+				"Strategic Business Unit", "_Test SBU", "name", 0, 20, {"company": company[0]}
+			)
 		}
 		self.assertIn("_Test SBU Shared", offered)
 		self.assertIn("_Test SBU Own", offered)

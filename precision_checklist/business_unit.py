@@ -162,9 +162,7 @@ def dimension_field_properties() -> dict[str, list[dict]]:
 
 	return {
 		**{doctype: band(doctype, mandatory_sub=True) for doctype in descriptions},
-		**{
-			doctype: band(doctype, mandatory_sub=False, row=True) for doctype in BU_ITEM_DOCTYPES
-		},
+		**{doctype: band(doctype, mandatory_sub=False, row=True) for doctype in BU_ITEM_DOCTYPES},
 	}
 
 
@@ -188,9 +186,7 @@ def fill_from_customer(doc, method=None) -> None:
 	if any(doc.get(f) for f in (SBU_FIELD, BU_FIELD, SUB_BU_FIELD)):
 		return
 
-	units = frappe.db.get_value(
-		"Customer", customer, [SBU_FIELD, BU_FIELD, SUB_BU_FIELD], as_dict=True
-	)
+	units = frappe.db.get_value("Customer", customer, [SBU_FIELD, BU_FIELD, SUB_BU_FIELD], as_dict=True)
 	if not units or not units.get(SBU_FIELD):
 		return
 

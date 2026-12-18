@@ -248,9 +248,7 @@ def open_dimension_sections() -> None:
 		if not frappe.get_meta(doctype, cached=False).has_field(SECTION):
 			continue
 
-		make_property_setter(
-			doctype, SECTION, "collapsible", 0, "Check", validate_fields_for_doctype=False
-		)
+		make_property_setter(doctype, SECTION, "collapsible", 0, "Check", validate_fields_for_doctype=False)
 
 
 def order_unit_fields() -> dict[str, list[dict]]:
@@ -329,9 +327,7 @@ def add_existing_dimensions() -> None:
 	)
 
 	for name in frappe.get_all("Accounting Dimension", filters={"disabled": 0}, pluck="name"):
-		make_dimension_in_accounting_doctypes(
-			frappe.get_doc("Accounting Dimension", name), list(DOCTYPES)
-		)
+		make_dimension_in_accounting_doctypes(frappe.get_doc("Accounting Dimension", name), list(DOCTYPES))
 
 
 def remove_fields() -> None:

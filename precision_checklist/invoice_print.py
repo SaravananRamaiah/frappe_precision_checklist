@@ -148,11 +148,7 @@ def _address_lines(name: str | None) -> frappe._dict:
 		return frappe._dict(lines=[], state=None, gstin=None)
 
 	address = frappe.get_cached_doc("Address", name)
-	lines = [
-		address.get(field)
-		for field in ("address_line1", "address_line2")
-		if address.get(field)
-	]
+	lines = [address.get(field) for field in ("address_line1", "address_line2") if address.get(field)]
 
 	locality = " ".join(part for part in (address.city, address.pincode) if part)
 	if locality:
@@ -210,11 +206,7 @@ def _linked(doc, fieldname: str) -> list[str]:
 
 
 def _earliest(doctype: str, names: list[str], fieldname: str):
-	dates = [
-		value
-		for value in (frappe.db.get_value(doctype, name, fieldname) for name in names)
-		if value
-	]
+	dates = [value for value in (frappe.db.get_value(doctype, name, fieldname) for name in names) if value]
 	return min(dates) if dates else None
 
 
