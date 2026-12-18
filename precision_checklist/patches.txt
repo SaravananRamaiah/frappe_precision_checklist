@@ -8,7 +8,7 @@
 # Business units that predate this app owning those doctypes have none of the fields it
 # makes mandatory, which leaves them unsaveable. Every field it reads or writes belongs to
 # the doctypes themselves, so it needs nothing later than the model sync above.
-precision_checklist.patches.backfill_legacy_business_units.execute
+precision_checklist.patches.backfill_legacy_business_units
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations
