@@ -256,6 +256,12 @@ before_uninstall = "precision_checklist.setup.before_uninstall"
 before_request = ["precision_checklist.adaequare.patch"]
 before_job = ["precision_checklist.adaequare.patch"]
 
+# The same gate, on the browser's side of it. India Compliance gates the e-Invoice buttons
+# and the auto-generate-on-submit trigger on a reseller key this site does not hold, so
+# without this the actions are absent and a submitted invoice stops at "Pending".
+# `extend_bootinfo`, not `boot_session`: it runs after the hook that sets the flag.
+extend_bootinfo = "precision_checklist.adaequare.boot"
+
 # Document Events
 # ---------------
 # Hook on document methods and events

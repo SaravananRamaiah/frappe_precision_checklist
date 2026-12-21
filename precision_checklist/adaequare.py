@@ -213,6 +213,33 @@ class reseller_gate:
 		return False
 
 
+def boot(bootinfo) -> None:
+	"""Open the same gate in the browser that :class:`reseller_gate` opens on the server.
+
+	India Compliance decides *in the browser* whether to offer the e-Invoice actions:
+	``is_e_invoice_enabled`` -> ``is_api_enabled`` -> ``can_enable_api``, and that last one
+	is satisfied only by ``api_secret`` or ``boot.ic_api_enabled_from_conf`` -- the
+	reseller's key again, which a site driving a GSP itself does not hold.
+
+	Nothing answered it here, so the whole thing failed shut and silently: the refresh
+	handler returned before adding anything, so there was no e-Invoice button group and not
+	even the "Applicability Status" that explains an invoice being skipped, and the
+	``on_submit`` trigger behind ``auto_generate_e_invoice`` never fired. A submitted
+	invoice stopped at "Pending" with no way to act on it from the form -- and in sandbox
+	mode nothing retries it, because ``retry_e_invoice_e_waybill_generation`` returns
+	immediately there and only ever looks at "Auto-Retry".
+
+	Keyed on Adaequare rather than on any vendor named, unlike the ``depends_on`` widening
+	in :mod:`.gsp`: this is what offers the buttons, and Adaequare is the one vendor
+	:func:`patch` can actually route. Offering them for a vendor with no client behind it
+	would just move the failure to the click.
+
+	Runs as ``extend_bootinfo``, which is after the ``boot_session`` that sets the flag.
+	"""
+	if is_active():
+		bootinfo.ic_api_enabled_from_conf = True
+
+
 # --------------------------------------------------------------------- routing
 
 

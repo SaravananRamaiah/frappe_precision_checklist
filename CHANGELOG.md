@@ -136,6 +136,27 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Fixed
 
+- **e-Invoicing was unreachable from the form.** The app opened India Compliance's
+  reseller-subscription gate on the server — `reseller_gate` for the API client,
+  `validate_enable_api` for the save, widened `depends_on` for the settings fields — but
+  that app asks the same question again in the browser, where
+  `is_e_invoice_enabled` → `is_api_enabled` → `can_enable_api` is answered only by an
+  `api_secret` or by `boot.ic_api_enabled_from_conf`. A site driving a GSP itself holds
+  neither, so the browser decided e-invoicing was switched off.
+
+  It failed shut and quietly. The Sales Invoice refresh handler returned before adding
+  anything, so there was no **e-Invoice** button group and not even the **Applicability
+  Status** entry that exists to explain an invoice being skipped; and the `on_submit`
+  trigger behind *Auto Generate e-Invoice* never fired. Every submitted invoice stopped at
+  `Pending`, which nothing retries in sandbox mode —
+  `retry_e_invoice_e_waybill_generation` returns immediately there, and only ever looks at
+  `Auto-Retry`. IRNs could be generated programmatically and no other way.
+
+  An `extend_bootinfo` hook now answers the gate in the browser as `reseller_gate` answers
+  it on the server. It runs after the `boot_session` that sets the flag, and only when the
+  GSP vendor is Adaequare — the one vendor this app can actually route, so the buttons are
+  offered only where clicking one does something.
+
 - **The company bar could silently never appear.** It mounted from a single `app_ready`,
   and that event is a single shot this script can miss in two ways. The handler is
   registered when the file is parsed, so it is missed outright if `desk.js` has already
