@@ -14,21 +14,54 @@ frappe.provide("precision_checklist.company_bar");
 	const BAR = "pc-company-bar";
 	const METHOD = "precision_checklist.company_bar";
 
+	// Set once the bar has either mounted or decided not to, so the retry below stops
+	// asking. Not a guard against a second bar -- the DOM check does that -- but against
+	// calling get_state twenty times on a site with one company.
+	let settled = false;
+
 	// desk.js fires this once the boot is in and the shell is on screen
 	$(document).on("app_ready", () => {
 		precision_checklist.company_bar.render();
 	});
 
-	precision_checklist.company_bar.render = async function () {
+	// ...and a retry, because app_ready is a single shot that this script can miss. It is
+	// registered at parse time, so it is missed outright if desk.js has already fired it by
+	// then; and desk.js never fires it at all if an app_include_js ahead of this one throws
+	// while initialising. Either way the handler above is never called and the bar silently
+	// does not exist -- with nothing on screen, and nothing in the console, to say why.
+	// Polling the shell for a few seconds costs nothing and does not care how it got there.
+	$(() => {
+		let tries = 0;
+		const timer = setInterval(() => {
+			if (settled || ++tries > 20) {
+				clearInterval(timer);
+				return;
+			}
+			precision_checklist.company_bar.render();
+		}, 500);
+	});
+
+	// `force` re-runs a render that has already settled, for the console and for anything
+	// that rebuilds the shell underneath us.
+	precision_checklist.company_bar.render = async function (force) {
+		if (settled && !force) return;
 		// app_ready fires again on a route-driven re-init; one bar is enough
-		if (document.querySelector(`.${BAR}`)) return;
+		if (document.querySelector(`.${BAR}`)) {
+			settled = true;
+			return;
+		}
+		// the shell is not up yet: stay unsettled so the retry comes back
 		if (!document.getElementById("body")) return;
+
+		settled = true;
 
 		let state;
 		try {
 			state = await frappe.xcall(`${METHOD}.get_state`);
 		} catch (e) {
-			// a picker is not worth breaking the desk over
+			// a picker is not worth breaking the desk over -- but unsettle, so a call that
+			// failed because the boot was still in flight gets another go from the retry
+			settled = false;
 			return;
 		}
 

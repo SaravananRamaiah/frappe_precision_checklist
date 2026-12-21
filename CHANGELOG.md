@@ -136,6 +136,30 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Fixed
 
+- **The company bar could silently never appear.** It mounted from a single `app_ready`,
+  and that event is a single shot this script can miss in two ways. The handler is
+  registered when the file is parsed, so it is missed outright if `desk.js` has already
+  fired the event by then; and `desk.js` never fires it at all if any `app_include_js`
+  ahead of this one throws while initialising, which puts the bar at the mercy of every
+  other app on the bench. Either way nothing rendered, with nothing on screen and nothing
+  in the console to say why — the picker looked like it had not been installed.
+
+  It now also retries for ten seconds against the shell itself, which does not care how
+  the page got there. The two paths cannot produce two bars: the first to run marks the
+  attempt settled, and the retry stops as soon as it is, so a site with one company is
+  still asked about exactly once.
+
+- **A fix to the company bar could not reach a browser that had already loaded it.** Its
+  JS and CSS were linked by plain path. Frappe fingerprints its own bundles — `desk.bundle.js`
+  is served as `desk.bundle.N7VSLIBJ.js` — but a plain file under `/assets` gets no such
+  treatment, while bench's nginx serves `/assets` with `Cache-Control: max-age=31536000`.
+  A browser that had fetched either file would not ask again for a year.
+
+  Both are now linked through a `_asset` helper in `hooks.py` that stamps a digest of the
+  file's own contents onto the URL, so it changes when, and only when, the file does. The
+  digest is read at import and `frappe.get_hooks` caches it, so a deploy needs its workers
+  restarted — not just `bench clear-cache` — before the new URL is served.
+
 - **Removing the band left a dimension standing over a deleted doctype.** The cleanup
   looked each dimension up by document type *and* fieldname, with the fieldname written
   out as the band's own — `custom_sub_business_unit` for Sub Business Unit. But a

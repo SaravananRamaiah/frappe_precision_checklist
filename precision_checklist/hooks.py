@@ -1,3 +1,6 @@
+import hashlib
+import os
+
 app_name = "precision_checklist"
 app_title = "Precision Checklist"
 app_publisher = "Precision IT"
@@ -8,6 +11,31 @@ app_license = "mit"
 # Send non-GET requests for this app's endpoints as native `application/json`
 # bodies instead of form-encoded, per-key JSON-stringified values.
 use_json_request_body = True
+
+
+def _asset(path: str) -> str:
+	"""An /assets URL for one of this app's own public files, with a cache key on the end.
+
+	`path` is relative to `precision_checklist/public`, e.g. "js/company_bar.js". The key
+	is a digest of the file's contents, so it changes when -- and only when -- the file
+	does, and a browser holding the old copy is made to fetch the new one.
+
+	Read once, at import. hooks.py is imported per worker process and these files are a
+	couple of kilobytes, so the cost does not signify; `frappe.get_hooks` then caches the
+	result, which is why a deploy needs `bench clear-cache` before the new URL is served.
+
+	Falls back to the bare path if the file cannot be read, since a missing cache key is
+	worth far less than a traceback out of hooks.py -- every request imports this.
+	"""
+	url = f"/assets/precision_checklist/{path}"
+	full = os.path.join(os.path.dirname(__file__), "public", *path.split("/"))
+	try:
+		with open(full, "rb") as f:
+			digest = hashlib.blake2b(f.read(), digest_size=6).hexdigest()
+	except OSError:
+		return url
+
+	return f"{url}?v={digest}"
 
 # Apps
 # ------------------
@@ -49,8 +77,15 @@ required_apps = ["erpnext", "india_compliance"]
 # dialog -- with nothing on screen to say which company is in force. The strip renders
 # itself only for a user who can see more than one company, so a single-company site is
 # unaffected. See precision_checklist/company_bar.py.
-app_include_css = "/assets/precision_checklist/css/company_bar.css"
-app_include_js = "/assets/precision_checklist/js/company_bar.js"
+#
+# Both go through `_asset`, which stamps the file's own checksum onto the URL. Frappe
+# fingerprints its own bundles -- desk.bundle.js is served as desk.bundle.N7VSLIBJ.js, a
+# new name for every build -- but a plain file under /assets gets no such treatment, and
+# bench's nginx serves /assets with `Cache-Control: max-age=31536000`. Without a cache key
+# a browser that has fetched this once will not ask again for a year, so a fix to either
+# file would never reach anyone already using the site.
+app_include_css = _asset("css/company_bar.css")
+app_include_js = _asset("js/company_bar.js")
 
 # include js, css files in header of web template
 # web_include_css = "/assets/precision_checklist/css/precision_checklist.css"
