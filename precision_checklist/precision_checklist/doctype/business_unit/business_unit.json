@@ -7,19 +7,36 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
+  "code",
   "business_unit_name",
+  "description",
   "company",
-  "disabled",
-  "description"
+  "disabled"
  ],
  "fields": [
+  {
+   "description": "Short identifier, unique across Business Units.",
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Code",
+   "reqd": 1,
+   "unique": 1
+  },
   {
    "fieldname": "business_unit_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Business Unit Name",
+   "label": "Name",
    "reqd": 1,
    "unique": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Description"
   },
   {
    "fieldname": "company",
@@ -36,11 +53,6 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Disabled"
-  },
-  {
-   "fieldname": "description",
-   "fieldtype": "Small Text",
-   "label": "Description"
   }
  ],
  "grid_page_length": 50,

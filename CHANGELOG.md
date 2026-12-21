@@ -11,8 +11,12 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Added
 
-- **Business Unit, as an accounting dimension.** A flat `Business Unit` master, registered
-  as an Accounting Dimension on install, which puts an optional `business_unit` field on
+- **Business Unit, as an accounting dimension.** A flat `Business Unit` master: **Code**,
+  **Name**, **Description**, **Company** and **Disabled**, all of them list columns. Code
+  and Name are both required and unique. Records are named by Name rather than Code,
+  because the name is what a dimension writes onto every transaction and reads back in
+  reports. Registered as an Accounting Dimension on install, which puts an optional
+  `business_unit` field on
   all 56 accounting doctypes — and, through this app's `accounting_dimension_doctypes`
   hook, on Quotation and Quotation Item as well, which ERPNext would not otherwise do.
 
