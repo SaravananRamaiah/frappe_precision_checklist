@@ -13,8 +13,9 @@ use_json_request_body = True
 # ------------------
 
 # Check List extends ERPNext's Quotation and Sales Order, and India Compliance owns the GST
-# side of both: the Place of Supply this app once kept per item row is that app's field now,
-# and `check_list.apply_row_addresses` asks it which taxes a Sales Order's addresses imply.
+# side of both: the Check List row's Place of Supply is held to that app's state list and
+# its GST state on Address, and `check_list.apply_row_addresses` asks it which taxes a
+# Sales Order's place of supply implies.
 # The name, not the repository path, is what the installer matches an installed app against.
 required_apps = ["erpnext", "india_compliance"]
 

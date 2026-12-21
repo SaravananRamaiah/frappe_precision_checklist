@@ -11,6 +11,26 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Added
 
+- **Duplicate Check List rows are added together.** Two item rows with the same item,
+  unit, rate, tax template and warehouse going to the same billing address, shipping
+  address and place of supply are one line of one Sales Order written twice. Saving a
+  draft quotation now combines them and adds the quantities, and says which rows it
+  combined. Rows that differ in any of those fields — the same item at two rates, say —
+  are left alone, because summing them would either change what the quotation is worth or
+  invent a rate for it.
+
+  This is done on the quotation, not when the Sales Order is built, and that is the point.
+  ERPNext ties each Sales Order row to one quotation row through `quotation_item` and
+  drives the quotation row's `ordered_qty` from it. Combining the *Sales Order's* rows was
+  tried first and is unworkable: the surviving row is credited with both quantities and
+  fails its own over-order check on submit (`OverAllowanceError`), the row whose link was
+  dropped is never marked ordered, and a second Create › Sales Order duplicates it.
+  Clearing the link instead, or raising the over-order tolerance, both let the order
+  submit but leave the quotation's tracking wrong and still allow the duplicate. Combining
+  on the quotation means there is genuinely one row to order, so ERPNext's tracking stays
+  exact and nothing has to be worked around.
+
+
 - **Accounting dimensions on Quotation.** ERPNext creates a dimension's field only on the
   doctypes named in its `accounting_dimension_doctypes` hook, and the selling Quotation is
   not one of them — Supplier Quotation is, Sales Order is, Quotation is not. A quotation
@@ -64,6 +84,15 @@ at the change described below; for the app's earlier history, see `git log`.
   code-layout table now lists the new modules.
 
 ### Fixed
+
+- **Create › Sales Order failed on ERPNext 16 with `No module named
+  'erpnext.selling.doctype.quotation.mapper'`.** ERPNext is moving its mappers out of the
+  doctype controllers into a `mapper` module beside them, one doctype at a time. Develop
+  has made the move for Quotation; 16.33 still keeps `make_sales_order` in `quotation.py`,
+  so importing only the new path broke the button on every v16 site.
+  `check_list.quotation_mapper` now tries both and returns whichever this ERPNext has. The
+  signature and `args["filtered_children"]` are the same either side, so nothing else
+  changes.
 
 - **A Nil-Rated, Exempted or Non-GST invoice line printed a value of zero.** India
   Compliance fills `taxable_value`, but leaves it at zero on those lines — and on anything
