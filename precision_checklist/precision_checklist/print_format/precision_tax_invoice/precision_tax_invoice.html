@@ -48,9 +48,21 @@
 			</div>
 			{% endif %}
 			{% if d.e_invoice.irn %}
-			<div class="irn">IRN: {{ d.e_invoice.irn }}
-				{%- if d.e_invoice.ack_no %} &nbsp;&nbsp; Ack No: {{ d.e_invoice.ack_no }}{% endif %}
-				{%- if d.e_invoice.ack_date %} &nbsp;&nbsp; Ack Date: {{ frappe.utils.format_datetime(d.e_invoice.ack_date) }}{% endif %}
+			<div class="irn">
+				<div class="irn-line">
+					<span class="irn-label">IRN</span>
+					<span class="irn-value">{{ d.e_invoice.irn }}</span>
+				</div>
+				{%- if d.e_invoice.ack_no or d.e_invoice.ack_date %}
+				<div class="irn-line">
+					{%- if d.e_invoice.ack_no %}
+					<span class="irn-label">Ack No</span> {{ d.e_invoice.ack_no }}
+					{%- endif %}
+					{%- if d.e_invoice.ack_date %}
+					<span class="irn-label irn-gap">Ack Date</span> {{ frappe.utils.format_datetime(d.e_invoice.ack_date) }}
+					{%- endif %}
+				</div>
+				{%- endif %}
 			</div>
 			{% endif %}
 		</td>

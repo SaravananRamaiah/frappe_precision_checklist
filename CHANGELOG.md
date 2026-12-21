@@ -85,6 +85,51 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Fixed
 
+- **The Precision Tax Invoice printed portrait.** It was written as a landscape format and
+  never printed as one. The page was declared in the format's JSON as `paper_size: Custom`
+  with `paper_width: 297` and `paper_height: 210` — and those are not fields on Frappe 16's
+  Print Format doctype. The keys were read by nobody, the stored format had no page at all,
+  and the PDF fell back to Print Settings: A4 portrait.
+
+  The page is now declared where Frappe actually looks for it, in the format's own CSS on
+  the `.print-format` selector. `read_options_from_html` (frappe/utils/pdf.py) parses the
+  declarations made there and forwards the ones it recognises to the PDF generator, so
+  `orientation: Landscape` reaches wkhtmltopdf as `--orientation Landscape` and headless
+  Chrome as `landscape: true`. It is capitalised because the Chrome generator compares the
+  value to that exact string. The page margins moved there too: the Print Format's own
+  `margin_*` fields only pad the fixed header, so the PDF had been taking Frappe's 15mm
+  default rather than the 5mm the format asks for. The dead JSON keys have been removed.
+
+  Verified by measuring the generated PDF: 297 × 210 mm, landscape, on one page.
+
+- **Most of the tax invoice's borders were not in the PDF.** The grid was drawn at
+  `0.6pt`, which is 0.8 CSS px, and WebKit paints a border as a filled rectangle snapped
+  to whole device pixels — so 0.8 floored to nothing. wkhtmltopdf wrote 236 of page one's
+  264 border rectangles with zero height or zero width, and a zero-area fill covers no
+  pixels. Some readers hint a degenerate rectangle into a visible hairline and some do
+  not, which is why the same file looked bordered in one viewer and blank in another, and
+  printed without a grid. The borders are now `1px`, the thinnest width that survives the
+  snap; a point value below `0.75pt` rounds away again. All 294 rules are now drawn.
+
+- **The e-invoice strip was close to unreadable.** IRN, acknowledgement number and
+  acknowledgement date shared one 6.5pt run-on line, labels in the same weight as the
+  values, so a 64-character hash came out as a smudge — poor treatment for the field a GST
+  officer checks first. The IRN now has its own line at body size with the acknowledgement
+  beneath it, the labels are bold so the eye can find where each value begins, and the
+  hash carries slight letter-spacing because unbroken hex is hard to follow and harder to
+  read back aloud. It stays centred under the company block rather than moving beside the
+  QR: that cell is the full width of the page, so the hash fits on one line there and
+  nowhere else. Still one page.
+
+- **The format's cell padding had never applied.** Frappe's print.css sets
+  `padding: 10px !important` on every `td` and `th` inside `.print-format` (after a
+  `6px !important`), which silently beat this format's `padding: 1.5pt 3pt`. Every cell
+  was padded 7.5pt a side instead of 3pt. That crushed the thirteen-column items grid
+  until the bold totals broke a digit onto a second line, and it is what made the invoice
+  241mm tall — 31mm more than a landscape page — so the footer spilled onto a second
+  sheet. The format's padding declarations now carry `!important` themselves, including
+  the `.grid` reset that stops nested tables inheriting it. The invoice fits one page.
+
 - **Create › Sales Order failed on ERPNext 16 with `No module named
   'erpnext.selling.doctype.quotation.mapper'`.** ERPNext is moving its mappers out of the
   doctype controllers into a `mapper` module beside them, one doctype at a time. Develop

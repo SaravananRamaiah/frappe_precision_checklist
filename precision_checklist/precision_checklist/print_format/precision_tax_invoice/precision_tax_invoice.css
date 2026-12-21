@@ -1,23 +1,52 @@
-/* Precision Tax Invoice: a bordered grid, landscape, one hairline between every cell.
+/* Precision Tax Invoice: a bordered grid, landscape, one hairline between every cell. */
+
+/* The page: A4 turned on its side.
  *
- * No @page rule here on purpose. The page is set on the Print Format itself (paper_size
- * Custom, 297x210), and an @page of our own competes with it -- Frappe reads @page only
- * when the format leaves paper_size blank, and the two together spilled onto a second
- * sheet. Change the page size in precision_tax_invoice.json, not here.
+ * This is the one place the orientation is set, and it has to be CSS. `orientation` and
+ * `page-size` are not real CSS properties -- Frappe reads them. `read_options_from_html`
+ * in frappe/utils/pdf.py parses every declaration made on `.print-format` itself and
+ * passes the ones it recognises (margins, page-size, page-width, page-height,
+ * orientation, header-spacing) to the PDF generator, so this reaches wkhtmltopdf as
+ * `--orientation Landscape` and headless Chrome as `landscape: true`.
+ *
+ * It is written `Landscape`, capitalised, because the Chrome generator compares the value
+ * to the string "Landscape" exactly (frappe/utils/pdf_generator/browser.py).
+ *
+ * The format used to carry `paper_size: Custom` with 297x210 in its JSON instead. Those
+ * are not fields on the Print Format doctype in Frappe 16 -- the keys were read by
+ * nobody, left the stored format with no page at all, and the PDF fell back to Print
+ * Settings, which is A4 portrait. They have been removed; do not put them back.
+ *
+ * No @page rule either: Frappe builds its own from these options, and a second one
+ * competes with it and spills onto another sheet.
  */
+.print-format {
+	orientation: Landscape;
+	page-size: A4;
+
+	/* The page margins have to be declared here too, for the same reason. The Print
+	 * Format's own margin_top/bottom/left/right fields do not set them: Frappe uses those
+	 * only to pad the fixed header (templates/print_format/print_header.html), and
+	 * `prepare_options` otherwise falls back to 15mm a side. On a 210mm-tall page that
+	 * 30mm is what pushed the footer onto a second sheet. */
+	margin-top: 5mm;
+	margin-bottom: 5mm;
+	margin-left: 5mm;
+	margin-right: 5mm;
+}
 
 /* On screen only: give the page its real shape.
  *
  * The desk print view embeds /printpreview, which for a Jinja format renders the body
- * without the page CSS that /printview generates from paper_size. What is left is
- * Frappe's own portrait page -- `.print-format` is capped at 8.3in wide and floored at
- * 11.69in tall -- so this landscape format reads as portrait, the numeric columns cram,
- * and the floor alone makes the preview claim a second page. Frappe has a `.landscape`
- * class for exactly this, but only its report templates ever set it; a document format
- * has no hook, so the page is sized here.
+ * without the page CSS that /printview generates. The browser ignores the block above --
+ * `orientation` means nothing to it -- so what is left is Frappe's own portrait page,
+ * where `.print-format` is capped at 8.3in wide and floored at 11.69in tall. This
+ * landscape format then reads as portrait, the numeric columns cram, and the floor alone
+ * makes the preview claim a second page. Frappe has a `.landscape` class for exactly
+ * this, but only its report templates ever set it; a document format has no hook, so the
+ * page is sized here.
  *
- * Screen only. Printing and PDF take the page from the Print Format (paper_size Custom,
- * 297x210) and are untouched by this block.
+ * Screen only. Printing and PDF take the page from the block above and are untouched.
  */
 @media screen {
 	body {
@@ -48,10 +77,28 @@
 	table-layout: fixed;
 }
 
+/* Borders are 1px, never a sub-pixel point value.
+ *
+ * These used to be 0.6pt. 0.6pt is 0.8 CSS px, and WebKit paints a border as a filled
+ * rectangle snapped to whole device pixels, so 0.8 floors to nothing: wkhtmltopdf wrote
+ * 236 of this invoice's 264 border rectangles with zero height or zero width. A zero-area
+ * fill covers no pixels, so most of the grid simply was not in the PDF. Some viewers hint
+ * a degenerate rectangle into a visible hairline and some do not, which is why the same
+ * file looked fine in one reader and borderless in another, and printed blank.
+ *
+ * 1px is the thinnest border that survives the snap. Keep it in px: a point value under
+ * 0.75pt rounds back down to zero and the grid disappears again.
+ */
 .pti td,
 .pti th {
-	border: 0.6pt solid #000;
-	padding: 1.5pt 3pt;
+	border: 1px solid #000;
+	/* !important, because Frappe's print.css sets `padding: 10px !important` on every
+	 * td and th inside `.print-format` (and `6px !important` just before it). Without
+	 * the flag this declaration loses to it and the grid is padded 7.5pt a side instead
+	 * of the 3pt asked for here -- which is what crushed the money columns until their
+	 * figures broke across two lines, and what made the invoice taller than its page.
+	 * Equal specificity, so the format's own stylesheet wins only by coming later. */
+	padding: 1.5pt 3pt !important;
 	vertical-align: top;
 	word-wrap: break-word;
 	overflow-wrap: break-word;
@@ -59,7 +106,7 @@
 
 /* the whole invoice is one outer box: inner tables must not double the border */
 .pti .grid > tbody > tr > td {
-	padding: 0;
+	padding: 0 !important;
 	border: 0;
 }
 
@@ -124,13 +171,38 @@
 	white-space: nowrap;
 }
 
+/* The e-invoice strip: IRN on its own line, acknowledgement under it.
+ *
+ * This used to be one 6.5pt run-on line carrying all three values. A 64-character hash set
+ * that small, with the labels in the same weight as the digits, read as a smudge -- which
+ * is no good for the one field a GST officer checks first. It is body size now, the labels
+ * are bold so the eye can find where each value starts, and the hash gets a little
+ * letter-spacing because unbroken hex is hard to follow and harder to read back aloud.
+ *
+ * It stays centred under the company block rather than moving beside the QR: the header
+ * cell is the full width of the page, so the hash fits on one line there and nowhere else.
+ */
 .pti .irn {
 	text-align: center;
-	font-size: 6.5pt;
+	font-size: 8pt;
+	line-height: 1.35;
 	word-break: break-all;
-	border-top: 0.6pt solid #000;
-	margin-top: 1pt;
-	padding-top: 1pt;
+	border-top: 1px solid #000;
+	margin-top: 1.5pt;
+	padding-top: 2pt;
+}
+
+.pti .irn-label {
+	font-weight: bold;
+}
+
+/* separates "Ack No <value>" from "Ack Date <value>" without a table */
+.pti .irn-gap {
+	margin-left: 12pt;
+}
+
+.pti .irn-value {
+	letter-spacing: 0.2pt;
 }
 
 /* ---- items ---- */
@@ -149,12 +221,12 @@
 /* the two lines of one item are a single visual row: no rule between them */
 .pti .items tr.line-1 td {
 	border-bottom: 0;
-	padding-bottom: 0;
+	padding-bottom: 0 !important;
 }
 
 .pti .items tr.line-2 td {
 	border-top: 0;
-	padding-top: 0;
+	padding-top: 0 !important;
 }
 
 .pti .items tr.total td {
@@ -181,7 +253,7 @@
 .pti .sandbox {
 	text-align: center;
 	font-weight: bold;
-	border: 0.6pt solid #000;
+	border: 1px solid #000;
 	border-bottom: 0;
-	padding: 2pt;
+	padding: 2pt !important;
 }
