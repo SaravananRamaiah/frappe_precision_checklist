@@ -28,8 +28,9 @@ at the change described below; for the app's earlier history, see `git log`.
 
   `business_units.py` no longer deletes the Business Unit doctype, since the app ships one
   again — the model sync creates it and the removal patch runs afterwards, so a single
-  migrate would otherwise build it and immediately drop it and its table. Its dimension
-  cleanup now matches on fieldname as well as document type, for the same reason.
+  migrate would otherwise build it and immediately drop it and its table. For the same
+  reason its dimension cleanup pins Business Unit to the band's `custom_business_unit`,
+  so that it takes the old dimension and leaves the new one standing.
 
 - **Duplicate Check List rows are added together.** Two item rows with the same item,
   unit, rate, tax template and warehouse going to the same billing address, shipping
@@ -134,6 +135,42 @@ at the change described below; for the app's earlier history, see `git log`.
   code-layout table now lists the new modules.
 
 ### Fixed
+
+- **Removing the band left a dimension standing over a deleted doctype.** The cleanup
+  looked each dimension up by document type *and* fieldname, with the fieldname written
+  out as the band's own — `custom_sub_business_unit` for Sub Business Unit. But a
+  dimension's fieldname is the scrubbed form of whatever label it was registered under,
+  not of the doctype it points at. A site that had registered the level as "Sub Business
+  Unit - Dim" had it under `sub_business_unit___dim`, so the lookup matched nothing: the
+  removal went on to delete the Sub Business Unit doctype and drop its table while leaving
+  the dimension, and the 61 custom fields it owned, pointing at nothing.
+
+  The two levels whose doctypes are deleted are no longer pinned to a fieldname — every
+  dimension on those document types goes, whatever it is called. Business Unit stays
+  pinned, because that doctype survives and the new dimension sits on it.
+
+  Deleting the dimension is still not quite enough on its own. ERPNext's
+  `delete_accounting_dimension` clears a dimension's fields only across
+  `get_doctypes_with_dimensions()`, which it builds from the apps installed on the site, so
+  fields left on doctypes outside that list — Expense Claim, Payroll Entry and the rest, on
+  a site where HR is on the bench but not installed — survived it as Link fields aimed at a
+  doctype that no longer exists. Anything still aimed at a doctype about to be deleted is
+  now removed too, matched on what it links to rather than on its name.
+
+- **Business Units predating the band came back nameless, and switched on.** Business Unit
+  is the one level whose doctype survives the removal, so its records survive with it — but
+  the band's fields do not. It held `unit_name` and `is_active`; the master that replaced
+  it holds `business_unit_name` and `disabled`. A model sync adds the new columns and
+  leaves the old ones standing with the values still in them, so without help every record
+  came out of the migrate with a null `business_unit_name` — a field that is both required
+  and unique — and every one reading as enabled, whatever the site had set.
+
+  The records are now carried onto the new field names before the rest of the removal runs,
+  while the band's columns still hold their values. The name is only filled in where it is
+  missing: on a site old enough to predate the band, `business_unit_name` is already there
+  with the real names in it, and those are better than the codes in `unit_name`. The
+  enabled flag is carried over separately rather than in the same condition, because a
+  record can have its name already and still need it.
 
 - **The Precision Tax Invoice printed portrait.** It was written as a landscape format and
   never printed as one. The page was declared in the format's JSON as `paper_size: Custom`

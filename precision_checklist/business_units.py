@@ -12,7 +12,10 @@ the band can be cleared of it, and it is used from two places: the removal patch
 runs once on migrate, and `teardown`, so that uninstalling a site that was never migrated
 past the band still leaves nothing behind.
 
-What a removal takes down, in this order, because each holds the next:
+What a removal takes down, in this order, because each holds the next -- after one step
+that is not a removal at all: the Business Unit records are carried over onto the field
+names the surviving master uses, which has to happen while the band's columns still hold
+their values.
 
 1. the three Accounting Dimensions. Each is what put its field on some 57 doctypes, the
    general ledger among them; ERPNext's `delete_accounting_dimension` removes those fields
@@ -51,18 +54,24 @@ import frappe
 # that is shared.
 DOCTYPES = ("Sub Business Unit", "Strategic Business Unit")
 
-# Each dimension as (document_type, fieldname). The fieldnames are not derived from the
-# labels: two of the three were registered under names the site already used, so that the
-# dimensions took over the existing columns rather than making new ones.
+# Each dimension as (document_type, fieldname), where a fieldname of None means every
+# dimension registered on that document type, whatever fieldname it ended up with.
 #
-# The fieldname is matched on, not just the document type, for Business Unit's sake: the
-# dimension this app creates now is also on Business Unit, under the fieldname
-# `business_unit`. Matching the document type alone would delete the new dimension every
-# time this ran.
+# The two levels whose doctypes are deleted are deliberately left unpinned. A dimension's
+# fieldname is the scrubbed label, so it is whatever the person who registered it happened
+# to type: one site had its Sub Business Unit dimension under the label "Sub Business Unit
+# - Dim", which made the fieldname `sub_business_unit___dim` and put 61 custom fields on
+# the site under that name -- nothing like the band's own `custom_sub_business_unit`.
+# Pinning a fieldname there would have matched nothing, leaving the dimension standing over
+# a doctype deleted out from under it, and its 61 fields with it.
+#
+# Business Unit is pinned, because that doctype is the one that survives: the dimension
+# this app registers now is also on Business Unit, under the fieldname `business_unit`, so
+# matching the document type alone would delete the new dimension every time this ran.
 DIMENSIONS = (
-	("Sub Business Unit", "custom_sub_business_unit"),
+	("Sub Business Unit", None),
 	("Business Unit", "custom_business_unit"),
-	("Strategic Business Unit", "strategic_business_unit"),
+	("Strategic Business Unit", None),
 )
 
 # Every fieldname the band ever created: the three levels, the section breaks that held
@@ -87,12 +96,70 @@ CLIENT_SCRIPTS = (
 
 def remove() -> None:
 	"""Take the whole band off this site. Idempotent."""
+	carry_over_business_unit_records()
 	remove_dimensions()
 	remove_fields()
 	remove_sidebar_items()
 	remove_client_scripts()
 	remove_doctypes()
 	frappe.clear_cache()
+
+
+def carry_over_business_unit_records() -> None:
+	"""Move Business Unit records written under the band onto the shape the master uses now.
+
+	Business Unit is the one level of the band whose doctype survives, so its records
+	survive too -- but not its fields. The band's version held `unit_name` and `is_active`;
+	the master that replaced it holds `business_unit_name` and `disabled`. A model sync adds
+	the new columns and leaves the old ones standing with the values still in them, so
+	without this a site that had the band comes out of the migrate with every Business Unit
+	nameless -- `business_unit_name` is both required and unique, and null in all of them --
+	and every one reading as enabled, whatever the site had set.
+
+	In SQL rather than through the ORM, because a `save()` on a record that has no
+	`business_unit_name` yet would be rejected by the very gap this exists to close.
+
+	A site that never had the band has no `unit_name` column and nothing happens here, which
+	is also what makes this safe to run twice: the one condition is a name still missing, so
+	a record already carried over is not touched again, and a `disabled` set by hand
+	afterwards is not reverted to whatever the dead `is_active` column still says.
+	"""
+	if not frappe.db.table_exists("Business Unit"):
+		return
+
+	columns = set(frappe.db.get_table_columns("Business Unit"))
+
+	# The name, for records that have not got one.
+	#
+	# Often they have. `business_unit_name` is what a cut of this doctype older than the
+	# band already called its name field, so on a site that went through both the column is
+	# still there with the real names in it -- "Services - AMC" where `unit_name` holds only
+	# the code "501.1.1". Those are the better names and they are left as they are; this
+	# fills the gap and nothing else.
+	if {"business_unit_name", "unit_name"} <= columns:
+		frappe.db.sql(
+			"""
+			UPDATE `tabBusiness Unit`
+			SET business_unit_name = unit_name
+			WHERE (business_unit_name IS NULL OR business_unit_name = '')
+			  AND unit_name IS NOT NULL
+			  AND unit_name != ''
+			"""
+		)
+
+	# And the enabled flag, which inverted when `is_active` became `disabled`.
+	#
+	# Guarded apart from the name, not folded into the condition above, because a record can
+	# have its name already and still need this -- which is what the site this was written
+	# for actually looked like, and the reason two units that had been switched off came
+	# back from a first attempt switched on.
+	#
+	# This only ever turns a record off, never on, so it cannot resurrect a unit. It is not
+	# truly one-shot: `is_active` lingers as a dead column, so a later run would switch off
+	# again a record someone had enabled by hand. That is accounted for by where it runs
+	# from -- a patch, once -- and by teardown, where an uninstall makes it moot.
+	if {"disabled", "is_active"} <= columns:
+		frappe.db.sql("UPDATE `tabBusiness Unit` SET disabled = 1 WHERE is_active = 0 AND disabled = 0")
 
 
 def remove_dimensions() -> None:
@@ -102,17 +169,16 @@ def remove_dimensions() -> None:
 	)
 
 	for document_type, fieldname in DIMENSIONS:
-		name = frappe.db.get_value(
-			"Accounting Dimension",
-			{"document_type": document_type, "fieldname": fieldname},
-		)
-		if not name:
-			continue
+		filters = {"document_type": document_type}
+		if fieldname:
+			filters["fieldname"] = fieldname
 
-		# directly, not through on_trash, which leaves it to a worker that an uninstall
-		# will not wait for
-		delete_accounting_dimension(frappe.get_doc("Accounting Dimension", name))
-		frappe.delete_doc("Accounting Dimension", name, ignore_permissions=True)
+		# every match, not just the first: an unpinned document type can carry more than one
+		for name in frappe.get_all("Accounting Dimension", filters=filters, pluck="name"):
+			# directly, not through on_trash, which leaves it to a worker that an uninstall
+			# will not wait for
+			delete_accounting_dimension(frappe.get_doc("Accounting Dimension", name))
+			frappe.delete_doc("Accounting Dimension", name, ignore_permissions=True)
 
 
 def remove_fields() -> None:
@@ -123,6 +189,18 @@ def remove_fields() -> None:
 	the point here is to leave none of them behind.
 	"""
 	for name in frappe.get_all("Custom Field", filters={"fieldname": ("in", FIELDS)}, pluck="name"):
+		frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
+
+	# Then anything still aimed at a doctype that is about to be deleted, whatever it is
+	# called. ERPNext's `delete_accounting_dimension` clears a dimension's fields only
+	# across `get_doctypes_with_dimensions()`, and that list is built from the apps
+	# installed on the site -- so a dimension that had been registered while HR was around
+	# leaves its fields on Expense Claim, Payroll Entry and the rest standing afterwards, as
+	# Link fields pointing at a doctype that no longer exists.
+	#
+	# Matched on `options`, not on a fieldname, because the fieldname is only ever the
+	# scrubbed label and the label was whatever the site typed.
+	for name in frappe.get_all("Custom Field", filters={"options": ("in", DOCTYPES)}, pluck="name"):
 		frappe.delete_doc("Custom Field", name, ignore_permissions=True, force=True)
 
 
