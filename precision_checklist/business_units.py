@@ -20,10 +20,12 @@ What a removal takes down, in this order, because each holds the next:
 2. whatever the dimensions did not own -- the band on Customer, which was the app's own,
    the item-row sections, and the column breaks between the levels.
 3. the sidebar entries, so the Setup menu stops pointing at doctypes about to go.
-4. the three doctypes, and then their tables, which is a separate step: Frappe deletes the
-   DocType record and leaves `tabBusiness Unit` standing. Leaving it would be a trap rather
-   than a kindness -- a later doctype of the same name would adopt the orphan table and
-   every row in it -- so the tables are dropped here, and the unit records go with them.
+4. the doctypes that are going -- Sub Business Unit and Strategic Business Unit -- and then
+   their tables, which is a separate step: Frappe deletes the DocType record and leaves
+   `tabStrategic Business Unit` standing. Leaving it would be a trap rather than a kindness
+   -- a later doctype of the same name would adopt the orphan table and every row in it --
+   so the tables are dropped here, and the unit records go with them. Business Unit is not
+   among them; see DOCTYPES.
 
 What a removal does NOT do is erase the values on other doctypes. Deleting a Custom Field
 does not drop its database column (`CustomField.on_trash` does not alter the table), so
@@ -38,13 +40,25 @@ Everything here is guarded on existence, so it is safe to run twice.
 
 import frappe
 
-# The three doctypes, outermost level first -- which is also the order they have to go in,
-# since each lower level links to the one above it.
-DOCTYPES = ("Sub Business Unit", "Business Unit", "Strategic Business Unit")
+# The doctypes to delete, outermost level first -- which is also the order they have to go
+# in, since each lower level links to the one above it.
+#
+# Business Unit is NOT here, though it was part of the band. The app ships a Business Unit
+# doctype again, as the master behind a plain accounting dimension, and deleting it would
+# take that with it: the model sync creates it and this patch runs afterwards, so a single
+# migrate would build it and then drop it and its table. What the band made of Business
+# Unit -- the mandatory parent link, the cascade -- is gone with the rest; the name is all
+# that is shared.
+DOCTYPES = ("Sub Business Unit", "Strategic Business Unit")
 
 # Each dimension as (document_type, fieldname). The fieldnames are not derived from the
 # labels: two of the three were registered under names the site already used, so that the
 # dimensions took over the existing columns rather than making new ones.
+#
+# The fieldname is matched on, not just the document type, for Business Unit's sake: the
+# dimension this app creates now is also on Business Unit, under the fieldname
+# `business_unit`. Matching the document type alone would delete the new dimension every
+# time this ran.
 DIMENSIONS = (
 	("Sub Business Unit", "custom_sub_business_unit"),
 	("Business Unit", "custom_business_unit"),
@@ -87,8 +101,11 @@ def remove_dimensions() -> None:
 		delete_accounting_dimension,
 	)
 
-	for document_type, _fieldname in DIMENSIONS:
-		name = frappe.db.get_value("Accounting Dimension", {"document_type": document_type})
+	for document_type, fieldname in DIMENSIONS:
+		name = frappe.db.get_value(
+			"Accounting Dimension",
+			{"document_type": document_type, "fieldname": fieldname},
+		)
 		if not name:
 			continue
 

@@ -45,6 +45,60 @@ FIELDS = (SECTION, "cost_center", COLUMN, "project")
 OPEN_SECTIONS = ("Sales Order",)
 
 
+# The app's own dimension. The master is a doctype this app ships; see
+# `precision_checklist/doctype/business_unit/`.
+BUSINESS_UNIT = "Business Unit"
+
+
+def create_business_unit_dimension() -> None:
+	"""Register Business Unit as an accounting dimension, once.
+
+	Only the reference document type is given. ERPNext fills the rest: the label defaults
+	to the document type and the fieldname is the scrubbed label, so this lands on
+	`business_unit` -- which is deliberately not `custom_business_unit`, the fieldname the
+	removed Strategic/Business/Sub Business Unit band used. The two must not collide: the
+	old column is still on those tables, holding whatever past documents were booked to,
+	and a dimension writing over it would rewrite history. See `business_units.py`.
+
+	Inserting the dimension is what puts the field on every accounting doctype;
+	`accounting_dimension_doctypes` in hooks.py adds Quotation and Quotation Item to that
+	list, so the quotation is covered by the same insert. It is left optional: nothing here
+	marks it mandatory, because a mandatory dimension is exactly what made the old band
+	unsaveable.
+	"""
+	if not frappe.db.exists("DocType", BUSINESS_UNIT):
+		return
+
+	if frappe.db.exists("Accounting Dimension", {"document_type": BUSINESS_UNIT}):
+		return
+
+	frappe.get_doc(
+		{"doctype": "Accounting Dimension", "document_type": BUSINESS_UNIT}
+	).insert(ignore_permissions=True)
+
+
+def remove_business_unit_dimension() -> None:
+	"""Uninstall: take the dimension and the fields it created off the site.
+
+	The Business Unit records themselves go when Frappe removes the app's doctypes.
+	"""
+	from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import (
+		delete_accounting_dimension,
+	)
+
+	name = frappe.db.get_value(
+		"Accounting Dimension",
+		{"document_type": BUSINESS_UNIT, "fieldname": "business_unit"},
+	)
+	if not name:
+		return
+
+	# directly, not through on_trash, which leaves it to a worker an uninstall will not
+	# wait for -- the same reason business_units.remove_dimensions does it this way
+	delete_accounting_dimension(frappe.get_doc("Accounting Dimension", name))
+	frappe.delete_doc("Accounting Dimension", name, ignore_permissions=True)
+
+
 def end_of_section(doctype: str, fieldname: str) -> str | None:
 	"""The last fieldname of the section holding `fieldname`, or None if it is not there."""
 	fields = frappe.get_meta(doctype).fields

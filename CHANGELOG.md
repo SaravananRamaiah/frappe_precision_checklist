@@ -11,6 +11,22 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Added
 
+- **Business Unit, as an accounting dimension.** A flat `Business Unit` master, registered
+  as an Accounting Dimension on install, which puts an optional `business_unit` field on
+  all 56 accounting doctypes — and, through this app's `accounting_dimension_doctypes`
+  hook, on Quotation and Quotation Item as well, which ERPNext would not otherwise do.
+
+  This is not the removed Strategic › Business › Sub Business Unit band coming back. There
+  is no parent, no cascade into a lower level and nothing mandatory — a mandatory dimension
+  is what made the old band unsaveable. The fieldname is `business_unit`, deliberately not
+  the band's `custom_business_unit`: that column is still on those tables holding what past
+  documents were booked to, and a dimension writing over it would rewrite history.
+
+  `business_units.py` no longer deletes the Business Unit doctype, since the app ships one
+  again — the model sync creates it and the removal patch runs afterwards, so a single
+  migrate would otherwise build it and immediately drop it and its table. Its dimension
+  cleanup now matches on fieldname as well as document type, for the same reason.
+
 - **Duplicate Check List rows are added together.** Two item rows with the same item,
   unit, rate, tax template and warehouse going to the same billing address, shipping
   address and place of supply are one line of one Sales Order written twice. Saving a

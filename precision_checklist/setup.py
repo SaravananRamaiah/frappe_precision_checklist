@@ -46,6 +46,9 @@ def setup() -> None:
 	# The section has to exist before the dimensions are laid down, because that is what
 	# ERPNext hangs their fields on.
 	create_custom_fields(accounting_dimensions.custom_fields(), update=True)
+	# after the section, because registering a dimension is what hangs its field there,
+	# and before the sweep below, which only catches dimensions that already exist
+	accounting_dimensions.create_business_unit_dimension()
 	accounting_dimensions.add_existing_dimensions()
 	# last, and in this order: the switch rewrites the section's hidden property on every
 	# dimension doctype, and the collapsible property is laid over the result
@@ -64,6 +67,8 @@ def teardown() -> None:
 	# a site that has not been migrated since the band was removed still carries all of
 	# it: three dimensions, their fields, the sidebar entries and the three doctypes
 	business_units.remove()
+	# the app's own dimension, and the fields it put on every accounting doctype
+	accounting_dimensions.remove_business_unit_dimension()
 	accounting_dimensions.remove_fields()
 
 	for name in frappe.get_all(
