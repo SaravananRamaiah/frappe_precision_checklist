@@ -1,6 +1,6 @@
 ## Precision Checklist
 
-Frappe app for ERPNext that adds **Check List quotations** (per-line billing and shipping address, split into Sales Orders) and a **Strategic Business Unit › Business Unit › Sub Business Unit** hierarchy on Quotation, Sales Order and Sales Invoice.
+Frappe app for ERPNext that adds **Check List quotations** (per-line billing and shipping address, split into Sales Orders), **accounting dimensions on Quotation**, a **Department** field, **e-invoicing straight at Adaequare's GSP**, and the **Precision Tax Invoice** print format.
 
 Requires ERPNext and [India Compliance](https://github.com/resilient-tech/india-compliance), both declared in `required_apps`. Built against Frappe / ERPNext 17 (develop).
 
@@ -12,22 +12,14 @@ Adds a **Check List** option to the Order Type of Quotation (and Sales Order, wh
 
 - Each item row gets **Billing Address** and **Shipping Address**. The columns show, and are required, only for Check List quotations.
 - Addresses can only be picked from the quotation's customer (or lead).
-- **Create › Sales Order** makes one draft Sales Order per distinct combination of billing and shipping address. Each order holds the rows that share it, with those addresses on its header; India Compliance derives the order's **Place of Supply** from its billing address and the GST taxes that follow from it. Clicking it again while those drafts exist is blocked.
+- **Create › Sales Order** makes one draft Sales Order per distinct combination of billing address, shipping address and place of supply. Each order holds the rows that share those three, with them on its header; the place of supply entered on the row is the one the order gets, and India Compliance picks the GST taxes that follow from it. Clicking it again while those drafts exist is blocked.
+- **Duplicate rows are added together** when a draft quotation is saved: two rows with the same item, unit, rate, tax template and warehouse going to the same billing address, shipping address and place of supply become one row with the quantities summed, and the quotation says which rows it combined. The same item at two different rates, or in two different units, stays as separate rows.
 
-#### Strategic Business Unit › Business Unit › Sub Business Unit
+#### Accounting dimensions on Quotation
 
-| DocType | Belongs to | Notes |
-|---|---|---|
-| Strategic Business Unit | one Company, or *All Companies* | can be disabled |
-| Business Unit | a Strategic Business Unit (required) | company must match the SBU's |
-| Sub Business Unit | a Business Unit (required) | named `<Business Unit> - <Sub Unit Name>` |
+ERPNext creates a dimension's field only on the doctypes named in its `accounting_dimension_doctypes` hook, and the selling Quotation is not one of them. The app adds Quotation and Quotation Item to that list and supplies the section the fields hang on, plus **Cost Center** and **Project**, which ERPNext ships as ordinary fields on Sales Order rather than as dimensions. Every fieldname matches the one Sales Order uses, so ERPNext's mapper carries the values through to the order, the invoice and the general ledger.
 
-- **Quotation**: Strategic Business Unit (required).
-- **Sales Order / Sales Invoice**: Strategic Business Unit (required), Business Unit and Sub Business Unit, side by side after the customer.
-  - Each level only offers entries under the level above (and, for SBU, of the document's company).
-  - Changing a level clears the ones below it.
-  - Saving rejects a Business Unit from another SBU, or a Sub Business Unit from another Business Unit.
-- All three carry along Quotation › Sales Order › Sales Invoice through ERPNext's own mapping.
+> The app used to add a **Strategic Business Unit › Business Unit › Sub Business Unit** hierarchy. It has been removed. Migrating runs `patches/remove_business_units.py`, which takes down the three accounting dimensions and their fields, the band on Customer, the sidebar entries and the three doctypes **with their records** — back up first. The values already recorded on documents are *not* erased: deleting a custom field does not drop its column, so `strategic_business_unit`, `custom_business_unit` and `custom_sub_business_unit` stay readable in SQL on every quotation, order, invoice and GL entry that had them. Dropping those columns is a separate decision.
 
 #### e-Invoice Integration (GSP credentials)
 
@@ -113,28 +105,24 @@ The custom fields and the Order Type option are created on install and re-applie
 
 After installing:
 
-1. Create your **Strategic Business Units**, then assign one to each **Business Unit**. Business Units without an SBU don't appear in the Business Unit picker on documents.
-2. Strategic Business Unit is required on Quotation, Sales Order and Sales Invoice, so existing drafts need one before they can be saved again.
-
 ### Uninstalling
 
-`bench --site $SITE uninstall-app precision_checklist` removes the custom fields and the Check List option (quotations and orders using it are switched to *Sales*). It also deletes the Strategic Business Unit, Business Unit and Sub Business Unit doctypes **with their records**, so take a backup first.
+`bench --site $SITE uninstall-app precision_checklist` removes the custom fields and the Check List option (quotations and orders using it are switched to *Sales*). On a site that still carries the removed business unit band, it also takes that down **with its records**, so take a backup first.
 
 ### Code layout
 
 | Path | What |
 |---|---|
 | `precision_checklist/check_list.py` | Check List validation and Sales Order creation |
-| `precision_checklist/strategic_business_unit.py` | SBU fields, picker query, validation |
-| `precision_checklist/business_unit.py` | Business Unit / Sub Business Unit fields and hierarchy check |
+| `precision_checklist/accounting_dimensions.py` | Accounting Dimensions section, Cost Center and Project on Quotation |
+| `precision_checklist/business_units.py` | clearing the removed business unit band off a site |
 | `precision_checklist/department.py` | Department fields |
 | `precision_checklist/gsp.py` | e-Invoice Integration tab on GST Settings (GSP credentials) |
 | `precision_checklist/adaequare.py` | e-Invoicing straight at Adaequare's GSP, past the reseller proxy |
 | `precision_checklist/invoice_print.py` | data for the Precision Tax Invoice (per-line tax, TCS apportioning) |
 | `precision_checklist/precision_checklist/print_format/` | Precision Tax Invoice template and stylesheet |
 | `precision_checklist/setup.py` | install / migrate / uninstall |
-| `precision_checklist/public/js/` | form scripts for Quotation, Sales Order, Sales Invoice |
-| `precision_checklist/precision_checklist/doctype/` | Strategic Business Unit, Business Unit, Sub Business Unit |
+| `precision_checklist/public/js/` | form script for Quotation, and the company bar |
 
 ### Contributing
 

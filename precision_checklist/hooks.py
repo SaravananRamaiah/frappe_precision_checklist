@@ -67,14 +67,7 @@ app_include_js = "/assets/precision_checklist/js/company_bar.js"
 
 # include js in doctype views
 doctype_js = {
-	"Quotation": [
-		"public/js/quotation.js",
-		"public/js/strategic_business_unit.js",
-		"public/js/business_unit.js",
-	],
-	"Sales Order": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
-	"Sales Invoice": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
-	"Customer": ["public/js/strategic_business_unit.js", "public/js/business_unit.js"],
+	"Quotation": ["public/js/quotation.js"],
 }
 
 # Accounting Dimensions
@@ -233,37 +226,9 @@ before_job = ["precision_checklist.adaequare.patch"]
 
 doc_events = {
 	"Quotation": {
-		"validate": [
-			"precision_checklist.check_list.validate_quotation",
-			# before the two checks below, so what it fills is checked like anything else
-			"precision_checklist.business_unit.fill_from_customer",
-			"precision_checklist.strategic_business_unit.validate",
-			"precision_checklist.business_unit.validate",
-		],
+		"validate": "precision_checklist.check_list.validate_quotation",
 		# saving a submitted document runs this instead of validate
 		"before_update_after_submit": "precision_checklist.check_list.validate_after_submit",
-	},
-	"Sales Order": {
-		"validate": [
-			# as on a Quotation, before the two checks below. A Sales Order raised on its own
-			# demands a Strategic Business Unit, so without this one could not be saved
-			# without retyping what the customer is already tagged with.
-			"precision_checklist.business_unit.fill_from_customer",
-			"precision_checklist.strategic_business_unit.validate",
-			"precision_checklist.business_unit.validate",
-		],
-	},
-	"Sales Invoice": {
-		"validate": [
-			"precision_checklist.strategic_business_unit.validate",
-			"precision_checklist.business_unit.validate",
-		],
-	},
-	"Customer": {
-		"validate": [
-			"precision_checklist.strategic_business_unit.validate",
-			"precision_checklist.business_unit.validate",
-		],
 	},
 	# a GSP vendor is no use without the endpoint and credentials that reach it, and
 	# mandatory_depends_on is a browser-side rule only

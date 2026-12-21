@@ -46,34 +46,11 @@ at the change described below; for the app's earlier history, see `git log`.
   returned context rather than being registered globally, since `money` and `date` are names
   another app could want for itself.
 
-- **Business units on Customer.** The Strategic Business Unit / Business Unit / Sub Business
-  Unit band now appears on Customer and is validated there like everywhere else.
-
-- **Business units filled from the customer.** `business_unit.fill_from_customer` runs on
-  Quotation and Sales Order `validate`, ahead of the two checks, so what it fills is checked
-  like anything else. A Sales Order raised on its own demands a Strategic Business Unit, so
-  without this it could not be saved without retyping what the customer already carries.
-
 - **Validation of submitted Check List quotations.** `check_list.validate_after_submit`, on
   `before_update_after_submit`, since saving a submitted document runs that instead of
   `validate` and the row checks were being skipped entirely.
 
-- **Setup sidebar entries.** `sidebar.py` puts the three business unit doctypes under
-  Setup › Organization, below the standard entries of that section and in hierarchy order.
-  They are added by `setup` and taken out by `teardown`, so uninstalling does not leave
-  entries pointing at doctypes the app has just removed. Only this app's own doctypes are
-  managed; a site whose Frappe has no editable sidebars is left as it is rather than failing
-  an install over a menu entry.
-
 ### Changed
-
-- **The business unit band is now three accounting dimensions.** The app no longer defines
-  those fields itself: ERPNext creates them, on every doctype its list names — the general
-  ledger among them, which is where the units were not reaching before.
-  `hand_over_unit_fields` takes the old band down and `ensure_unit_dimensions` puts the
-  dimensions up. The app keeps only what ERPNext has no opinion about, in
-  `strategic_business_unit.dimension_field_properties` and
-  `business_unit.dimension_field_properties`.
 
 - **Place of Supply is India Compliance's now.** The per-item field this app maintained is
   that app's field, and `check_list.apply_row_addresses` asks it which taxes a Sales Order's
@@ -109,6 +86,35 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Removed
 
+- **The whole Strategic Business Unit › Business Unit › Sub Business Unit band.** The three
+  doctypes, the three accounting dimensions they were registered as, the band on Customer,
+  the browser cascade that filtered each level by the one above, the chain check on save,
+  the `code` uniqueness helper and the Setup sidebar entries — all of it is gone, and with
+  it the requirement that every Quotation, Sales Order and Sales Invoice name a unit before
+  it can be saved.
+
+  `patches/remove_business_units.py` clears it off a site that still has it, and
+  `teardown` does the same for a site that uninstalls without migrating first; both go
+  through `business_units.remove`. The dimensions go before their fields, the fields before
+  the doctypes, and the doctype tables are dropped explicitly — Frappe deletes the DocType
+  record and leaves `tab<name>` standing, which would let a doctype created later under the
+  same name adopt the orphan table and every row in it.
+
+  **The unit records are deleted** with their tables; back up before migrating a site that
+  has them. The values already recorded on documents are **not** erased: deleting a custom
+  field does not drop its column, so `strategic_business_unit`, `custom_business_unit` and
+  `custom_sub_business_unit` remain on 162 columns across quotations, orders, invoices,
+  stock and accounting documents and the general ledger — invisible to Frappe, readable in
+  SQL. They are the only remaining trace of which unit each historical document was booked
+  to. Dropping them is a separate decision.
+
+  What stays is the rest of `accounting_dimensions.py`: the Accounting Dimensions section
+  on Quotation and Quotation Item, Cost Center and Project, and `add_existing_dimensions`
+  for the dimensions a site defines for itself.
+
+- **`patches/backfill_legacy_business_units.py`.** It filled in fields on unit records that
+  predated the app, and there are no unit doctypes left for it to fill.
+
 - **The app's own Place of Supply field on Check List rows,** with the client-side option
   filtering and the `get_place_of_supply_options` and `get_address_states` helpers behind
   it. See Changed, above. `setup.RETIRED_ITEM_FIELDS` names the field so that it is dropped
@@ -116,10 +122,9 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Known gaps
 
-- No migration is provided for a site that already holds data under the pre-dimension unit
-  fields. `hand_over_unit_fields` performs the handover at install or migrate time; it has
-  not been exercised against a site with existing general ledger entries under the old
-  fields.
+- The band removal has been exercised on a site with no unit records. It has not been run
+  against one holding units and documents booked to them, where deleting the three doctype
+  tables is the irreversible step.
 
 - The QR and IRN block has been rendered only against sandbox e-invoices, not a production
   IRN. The format renders correctly both with an IRN and without one.

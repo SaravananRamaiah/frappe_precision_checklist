@@ -5,10 +5,15 @@
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 
-# Business units that predate this app owning those doctypes have none of the fields it
-# makes mandatory, which leaves them unsaveable. Every field it reads or writes belongs to
-# the doctypes themselves, so it needs nothing later than the model sync above.
-precision_checklist.patches.backfill_legacy_business_units
+# The Strategic Business Unit / Business Unit / Sub Business Unit band has been removed
+# from the app. This clears it off a site that still has it: the three accounting
+# dimensions and their fields, the band on Customer, the sidebar entries and the three
+# doctypes with their records. After the model sync, so the doctypes are deleted from a
+# synced state, and before after_migrate, which no longer builds a band.
+#
+# (`backfill_legacy_business_units` stood here. It filled in fields on unit records that
+# predated the app, and there are no unit doctypes left for it to fill.)
+precision_checklist.patches.remove_business_units
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

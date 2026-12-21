@@ -1,30 +1,26 @@
 # Copyright (c) 2026, Precision IT and contributors
 # For license information, please see license.txt
 
-"""Site setup: the Check List Order Type option and Quotation Item fields, the
-Strategic Business Unit / Business Unit / Sub Business Unit fields on Quotation, Sales
-Order, Sales Invoice and Customer, and the accounting dimensions ERPNext leaves off
-Quotation. `setup` is idempotent and runs
-after install and after every migrate; `teardown` undoes it before the app is uninstalled.
-(The Business Unit, Sub Business Unit and Strategic Business Unit doctypes themselves are
-part of the app's module, so Frappe installs and removes them.)"""
+"""Site setup: the Check List Order Type option and Quotation Item fields, the Department
+fields, the GSP credentials tab and the accounting dimensions ERPNext leaves off Quotation.
+`setup` is idempotent and runs after install and after every migrate; `teardown` undoes it
+before the app is uninstalled.
+
+The business unit band this app used to add has been removed. `business_units.remove` is
+called from `teardown` so that uninstalling a site that still carries it leaves nothing
+behind; on a site that migrates first, the removal patch has already done it."""
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from precision_checklist import accounting_dimensions, department, gsp, sidebar
-from precision_checklist import business_unit as bu
-from precision_checklist import strategic_business_unit as sbu
+from precision_checklist import accounting_dimensions, business_units, department, gsp
 from precision_checklist.check_list import CHECK_LIST, ITEM_FIELDS
 
 # Sales Order too: ERPNext copies the quotation's Order Type onto the Sales Order
 ORDER_TYPE_DOCTYPES = ("Quotation", "Sales Order")
 ITEM_DOCTYPE = "Quotation Item"
 IS_CHECK_LIST = f"eval:parent.order_type == '{CHECK_LIST}'"
-
-# row fields this app used to define and now takes away again (`drop_retired_item_fields`)
-RETIRED_ITEM_FIELDS = ("checklist_place_of_supply",)
 
 # the print format this app ships, and the doctype it prints
 PRINT_FORMAT = "Precision Tax Invoice"
@@ -47,62 +43,28 @@ def setup() -> None:
 	add_order_type_option()
 	create_item_fields()
 
-	# The order matters. The band comes off the documents the dimensions cover before the
-	# dimensions go up, so ERPNext finds nothing in the way and creates the fields itself;
-	# the Accounting Dimensions section has to exist by then, because that is what it hangs
-	# them on. The properties go on last, over fields that are there to take them.
-	accounting_dimensions.hand_over_unit_fields()
+	# The section has to exist before the dimensions are laid down, because that is what
+	# ERPNext hangs their fields on.
 	create_custom_fields(accounting_dimensions.custom_fields(), update=True)
-	accounting_dimensions.ensure_unit_dimensions()
 	accounting_dimensions.add_existing_dimensions()
-	accounting_dimensions.apply(sbu.dimension_field_properties())
-	accounting_dimensions.apply(bu.dimension_field_properties())
-	accounting_dimensions.apply(accounting_dimensions.order_unit_fields())
 	# last, and in this order: the switch rewrites the section's hidden property on every
 	# dimension doctype, and the collapsible property is laid over the result
 	accounting_dimensions.enable_dimensions()
 	accounting_dimensions.open_dimension_sections()
 
-	# the band on Customer, which is no dimension doctype and stays this app's own
-	create_custom_fields(sbu.custom_fields(), update=True)
-	create_custom_fields(bu.custom_fields(), update=True)
-
-	bu.remove_legacy_client_scripts()
 	create_custom_fields(department.custom_fields(), update=True)
 	create_custom_fields(gsp.custom_fields(), update=True)
 	gsp.open_e_invoice_section()
 	set_default_print_format()
-	sidebar.add_items()
 
 
 def teardown() -> None:
-	# before the doctypes go, so the menu never points at something that isn't there
-	sidebar.remove_items()
-	# likewise: the print format goes with the app, so nothing should still default to it
+	# the print format goes with the app, so nothing should still default to it
 	restore_default_print_format()
-	# before the unit doctypes go, and before the sweep below, which would otherwise leave
-	# each dimension pointing at a field it no longer has
-	accounting_dimensions.remove_unit_dimensions()
+	# a site that has not been migrated since the band was removed still carries all of
+	# it: three dimensions, their fields, the sidebar entries and the three doctypes
+	business_units.remove()
 	accounting_dimensions.remove_fields()
-
-	# every doctype this app has put the band on, dimension-owned or not: an install that
-	# predates the dimensions still has the band on the documents and the item rows
-	band_doctypes = (*sbu.BAND_DOCTYPES, *bu.BU_ITEM_DOCTYPES)
-	band_fields = [
-		sbu.SECTION,
-		sbu.FIELDNAME,
-		bu.ITEM_SECTION,
-		bu.BU_FIELD,
-		bu.SUB_BU_FIELD,
-		bu.COLUMN_1,
-		bu.COLUMN_2,
-	]
-	for name in frappe.get_all(
-		"Custom Field",
-		filters={"dt": ("in", band_doctypes), "fieldname": ("in", band_fields)},
-		pluck="name",
-	):
-		frappe.delete_doc("Custom Field", name, ignore_permissions=True)
 
 	for name in frappe.get_all(
 		"Custom Field",
@@ -117,11 +79,7 @@ def teardown() -> None:
 
 	for name in frappe.get_all(
 		"Custom Field",
-		filters={
-			"dt": ITEM_DOCTYPE,
-			# the retired ones too, for a site uninstalling without having migrated since
-			"fieldname": ("in", ["checklist_section", *ITEM_FIELDS, *RETIRED_ITEM_FIELDS]),
-		},
+		filters={"dt": ITEM_DOCTYPE, "fieldname": ("in", ["checklist_section", *ITEM_FIELDS])},
 		pluck="name",
 	):
 		frappe.delete_doc("Custom Field", name, ignore_permissions=True)
@@ -212,26 +170,18 @@ def remove_gsp_fields() -> None:
 	frappe.clear_cache(doctype=gsp.DOCTYPE)
 
 
-def drop_retired_item_fields() -> None:
-	"""Take away row fields this app no longer defines.
-
-	Place of Supply was one of the Check List row fields until India Compliance became a
-	prerequisite (hooks.py): that app publishes a Place of Supply of its own and derives it
-	from the billing address, so keeping a second one per row only asked for the same answer
-	twice. Deleting a Custom Field leaves its column and the values in it behind, so a site
-	that recorded one keeps it on hand; nothing reads it any more.
-	"""
-	for fieldname in RETIRED_ITEM_FIELDS:
-		name = f"{ITEM_DOCTYPE}-{fieldname}"
-		if frappe.db.exists("Custom Field", name):
-			frappe.delete_doc("Custom Field", name, ignore_permissions=True)
-			frappe.clear_cache(doctype=ITEM_DOCTYPE)
+def place_of_supply_field() -> dict:
+	"""Same state list as the Quotation's own Place of Supply (India Compliance), else free
+	text. The list is read from meta rather than copied here so the row offers exactly what
+	the header does, including anything a site has added to it."""
+	field = frappe.get_meta("Quotation").get_field("place_of_supply")
+	if field and field.options:
+		return {"fieldtype": "Autocomplete", "options": field.options}
+	return {"fieldtype": "Data"}
 
 
 def create_item_fields() -> None:
-	drop_retired_item_fields()
-
-	# allow_on_submit: the two stay editable once the quotation is submitted. Two reasons.
+	# allow_on_submit: the three stay editable once the quotation is submitted. Two reasons.
 	# Frappe renders nothing at all for a read-only field with no value, so a submitted
 	# quotation whose rows lost these would simply not show them — the fields would be
 	# missing from the row editor with no hint that anything was wrong. And they are read
@@ -266,6 +216,13 @@ def create_item_fields() -> None:
 			"fieldtype": "Link",
 			"options": "Address",
 			"insert_after": "checklist_billing_address",
+			**row_props,
+		},
+		{
+			"fieldname": "checklist_place_of_supply",
+			"label": ITEM_FIELDS["checklist_place_of_supply"],
+			**place_of_supply_field(),
+			"insert_after": "checklist_shipping_address",
 			**row_props,
 		},
 	]
