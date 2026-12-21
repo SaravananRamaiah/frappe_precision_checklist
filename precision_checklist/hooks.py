@@ -272,6 +272,14 @@ doc_events = {
 
 # Overriding Methods
 # ------------------------------
+
+# India Compliance refuses to save GST Settings with "Enable API Features" on unless a
+# reseller subscription key is present. This site holds the GSP credentials itself, so the
+# subclass clears that one check when a GSP vendor is named. See `gst_settings.py`.
+override_doctype_class = {
+	"GST Settings": "precision_checklist.gst_settings.GSTSettings",
+}
+
 #
 # override_whitelisted_methods = {
 # 	"frappe.desk.doctype.event.event.get_events": "precision_checklist.event.get_events"

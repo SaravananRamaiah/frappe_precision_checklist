@@ -144,7 +144,7 @@ def _build():
 	class AdaequareEInvoiceAPI(EnrichedEInvoiceAPI):
 		def __init__(self, *args, **kwargs):
 			self._refreshed_token = False
-			with _reseller_gate():
+			with reseller_gate():
 				super().__init__(*args, **kwargs)
 
 		def setup(self, doc=None, *, company_gstin=None):
@@ -189,12 +189,16 @@ def _build():
 	return EInvoiceAPI, AdaequareEInvoiceAPI
 
 
-class _reseller_gate:
-	"""Satisfy BaseAPI's India Compliance subscription check.
+class reseller_gate:
+	"""Satisfy India Compliance's subscription check for the length of one call.
 
 	``is_api_enabled`` demands ``api_secret`` or ``conf.ic_api_secret``. Both
 	are keys for the reseller we are bypassing, so a site driving Adaequare
-	directly has neither. The sentinel lives only for the constructor call.
+	directly has neither. The sentinel lives only for the wrapped call.
+
+	Used by the API constructor and by the GST Settings override in
+	:mod:`.gst_settings`, which has to clear the same check to let *Enable API
+	Features* be switched on without a reseller account.
 	"""
 
 	def __enter__(self):

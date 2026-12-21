@@ -55,6 +55,36 @@ at the change described below; for the app's earlier history, see `git log`.
   the endpoint and credentials needed to reach it. `mandatory_depends_on` is a browser-side
   rule only, so the same document saved through the API would otherwise pass.
 
+- **The API controls on GST Settings are reachable without a reseller subscription.**
+  India Compliance gates them on a key this app does not use: `can_enable_api` is
+  satisfied only by `api_secret` or a site-config `ic_api_secret`, and `api_secret` is a
+  hidden field. So on a site that reaches the GSP directly, *Enable API Features* could
+  not be shown, and with it hidden neither could *Use API in Sandbox Mode?* — the one
+  switch that aims e-invoicing at the test portal, which `AdaequareEInvoiceAPI.get_url`
+  reads to prefix the path with `test/`. The Credentials tab went the same way, and that
+  one carries the per-GSTIN NIC username and password — in enriched mode those headers
+  are the whole NIC-level handshake, so with the tab shut e-invoicing could not
+  authenticate at all. `gsp.py` now widens the `depends_on` of `enable_api`,
+  `sandbox_mode`, `credentials_tab` and the e-Invoice section so a named GSP vendor opens
+  them too. Each keeps India Compliance's own test, so a site that does hold a
+  subscription is unaffected. `purchase_reconciliation_tab` is deliberately left shut: it
+  really does need the reseller's ASP, which this app does not supply. The expressions
+  evaluate in the browser, and both `can_enable_api` and `is_api_enabled` exist in India
+  Compliance's client bundle with the same definitions.
+
+- **"Enable API Features" can be switched on without an India Compliance account.**
+  Widening the form was only half of it: `GSTSettings.validate_enable_api` refuses the
+  save server side with *"Please counfigure your India Compliance Account to enable API
+  features"*, so the checkbox was visible but untickable — worse than hidden. A
+  `GST Settings` controller subclass in `gst_settings.py`, registered through
+  `override_doctype_class`, clears that one check when a GSP vendor is named. It calls the
+  parent inside `adaequare.reseller_gate` rather than reimplementing it, so the rest of
+  the method keeps running and will not drift. The setting is not optional for this route:
+  `BaseAPI.__init__` tests `is_api_enabled`, which is `enable_api and can_enable_api`, and
+  the gate's sentinel only answers the second half. Outside the gate `is_api_enabled`
+  stays false, so India Compliance's own reseller-backed features remain off.
+  `_reseller_gate` is now public as `reseller_gate`.
+
 - **Precision Tax Invoice print format.** A Jinja format under
   `precision_checklist/print_format/precision_tax_invoice/`, with its data assembled by
   `invoice_print.py`. 297 × 210 mm landscape on a single page: a 13-column item grid, the QR

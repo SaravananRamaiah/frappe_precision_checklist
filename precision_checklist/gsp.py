@@ -66,6 +66,41 @@ HAS_VENDOR = f"eval:doc.{VENDOR}"
 E_INVOICE_SECTION = "e_invoice_section"
 E_INVOICE_DEPENDS_ON = f"eval: india_compliance.is_api_enabled(doc) || doc.{VENDOR}"
 
+# "Use API in Sandbox Mode?" is hidden behind that same subscription test, and it is the
+# only control that aims e-invoicing at the test portal: `sandbox_mode` is what
+# AdaequareEInvoiceAPI.get_url reads to decide whether to prefix the path with `test/`.
+# Left alone it is invisible on exactly the sites that talk to the GSP directly, so a
+# vendor opens it too.
+SANDBOX_FIELD = "sandbox_mode"
+
+# "Enable API Features" sits behind the weaker of India Compliance's two tests,
+# `can_enable_api`, which is satisfied only by `api_secret` or a site-config
+# `ic_api_secret` -- the reseller's key. `api_secret` is itself a hidden field, so on a
+# site holding no reseller subscription the checkbox cannot be reached from the form at
+# all, and neither can anything downstream of it.
+ENABLE_API_FIELD = "enable_api"
+
+# The Credentials tab holds the `credentials` table -- the per-GSTIN NIC username and
+# password. Those are not India Compliance's to gate for us: in enriched mode the GSP owns
+# the NIC session and those per-GSTIN headers are the entire NIC-level handshake, so
+# without a row here e-invoicing cannot authenticate at all. See :mod:`.adaequare`.
+CREDENTIALS_TAB = "credentials_tab"
+
+# Deliberately not widened: `purchase_reconciliation_tab`. That one really does need the
+# reseller's ASP -- this app supplies an e-Invoice route and nothing else -- so opening it
+# would offer a tab that cannot work.
+
+# Each field keeps India Compliance's own test and gains ours, so a site that does hold a
+# subscription behaves exactly as before; naming a GSP vendor is what widens it. The base
+# test differs by field -- `enable_api` guards on `can_enable_api`, the rest on the
+# stricter `is_api_enabled` -- so they cannot share one expression.
+WIDENED_DEPENDS_ON = {
+	E_INVOICE_SECTION: E_INVOICE_DEPENDS_ON,
+	SANDBOX_FIELD: E_INVOICE_DEPENDS_ON,
+	CREDENTIALS_TAB: E_INVOICE_DEPENDS_ON,
+	ENABLE_API_FIELD: f"eval: india_compliance.can_enable_api(doc) || doc.{VENDOR}",
+}
+
 # `custom_` because these sit on another app's doctype: India Compliance is free to add a
 # `gsp_vendor` of its own one day, and a custom field of that name would collide with it.
 
@@ -145,24 +180,33 @@ def custom_fields() -> dict[str, list[dict]]:
 
 
 def open_e_invoice_section() -> None:
-	"""Let the e-Invoice section show when a GSP vendor is named."""
+	"""Show the API controls India Compliance reserves for its own subscribers.
+
+	Naming a GSP vendor is the site saying it reaches the portal itself, which is the
+	case these fields' own tests cannot express.
+	"""
 	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-	make_property_setter(
-		DOCTYPE,
-		E_INVOICE_SECTION,
-		"depends_on",
-		E_INVOICE_DEPENDS_ON,
-		"Code",
-		validate_fields_for_doctype=False,
-	)
+	for field, depends_on in WIDENED_DEPENDS_ON.items():
+		make_property_setter(
+			DOCTYPE,
+			field,
+			"depends_on",
+			depends_on,
+			"Code",
+			validate_fields_for_doctype=False,
+		)
 
 
 def close_e_invoice_section() -> None:
-	"""Teardown: hand the section's visibility back to India Compliance."""
+	"""Teardown: hand the visibility of both back to India Compliance."""
 	frappe.db.delete(
 		"Property Setter",
-		{"doc_type": DOCTYPE, "field_name": E_INVOICE_SECTION, "property": "depends_on"},
+		{
+			"doc_type": DOCTYPE,
+			"field_name": ("in", tuple(WIDENED_DEPENDS_ON)),
+			"property": "depends_on",
+		},
 	)
 	frappe.clear_cache(doctype=DOCTYPE)
 
