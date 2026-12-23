@@ -286,11 +286,25 @@ doc_events = {
 	#
 	# Keep this list in step with cancellation_workflow.GOVERNED; `setup` logs an error for
 	# any governed doctype missing here, because the half-wired state looks like it works.
-	"Sales Invoice": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
-	"Purchase Invoice": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
+	#
+	# `onload` is the third place India Compliance asks for a reseller key. Its own onload
+	# returns early without one, so `e_invoice_info` never reaches the form -- and
+	# `acknowledged_on` lives in there, which is what decides whether an IRN is still
+	# inside its 24-hour cancellation window. See adaequare.onload.
+	"Sales Invoice": {
+		"onload": "precision_checklist.adaequare.onload",
+		"before_cancel": "precision_checklist.cancellation_workflow.before_cancel",
+	},
+	"Purchase Invoice": {
+		"onload": "precision_checklist.adaequare.onload",
+		"before_cancel": "precision_checklist.cancellation_workflow.before_cancel",
+	},
+	"Delivery Note": {
+		"onload": "precision_checklist.adaequare.onload",
+		"before_cancel": "precision_checklist.cancellation_workflow.before_cancel",
+	},
 	"Payment Entry": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
 	"Journal Entry": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
-	"Delivery Note": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
 }
 
 # Scheduled Tasks

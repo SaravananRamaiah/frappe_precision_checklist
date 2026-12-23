@@ -196,9 +196,10 @@ class reseller_gate:
 	are keys for the reseller we are bypassing, so a site driving Adaequare
 	directly has neither. The sentinel lives only for the wrapped call.
 
-	Used by the API constructor and by the GST Settings override in
+	Used by the API constructor, by the GST Settings override in
 	:mod:`.gst_settings`, which has to clear the same check to let *Enable API
-	Features* be switched on without a reseller account.
+	Features* be switched on without a reseller account, and by :func:`onload`,
+	which clears it so the e-Invoice details reach the form.
 	"""
 
 	def __enter__(self):
@@ -238,6 +239,69 @@ def boot(bootinfo) -> None:
 	"""
 	if is_active():
 		bootinfo.ic_api_enabled_from_conf = True
+
+
+#: doctype -> India Compliance's own ``onload``, and the (document field, onload key) pairs
+#: it only sets on the far side of the reseller gate. Payment Entry's onload is listed
+#: nowhere because it does not consult ``is_api_enabled`` at all.
+GATED_ONLOADS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+	"Sales Invoice": (
+		"india_compliance.gst_india.overrides.sales_invoice.onload",
+		(("irn", "e_invoice_info"), ("ewaybill", "e_waybill_info")),
+	),
+	"Purchase Invoice": (
+		"india_compliance.gst_india.overrides.purchase_invoice.onload",
+		(("ewaybill", "e_waybill_info"),),
+	),
+	"Delivery Note": (
+		"india_compliance.gst_india.overrides.delivery_note.onload",
+		(("ewaybill", "e_waybill_info"),),
+	),
+}
+
+
+def onload(doc, method=None) -> None:
+	"""The third place the reseller gate is asked, and the last one that answered no.
+
+	India Compliance's ``onload`` for these three doctypes returns early at ``if not
+	is_api_enabled(gst_settings)``, so ``e_invoice_info`` and ``e_waybill_info`` never
+	reach the form on a site driving a GSP directly. The cost is not cosmetic:
+	``acknowledged_on`` lives in ``e_invoice_info``, and it is what
+	``validate_if_e_invoice_can_be_cancelled`` reads. Without it that check sees nothing
+	and refuses with "e-Invoice can only be cancelled upto 24 hours after it is
+	generated" -- at any age, including four minutes old. The browser's
+	``is_irn_cancellable`` reads the same value, so the e-Invoice *Cancel* button is not
+	offered either, and ``auto_cancel_e_invoice`` is driven from it too.
+
+	Re-runs India Compliance's own function inside the gate rather than reimplementing
+	what it sets; those three only ever call ``set_onload``, so running one twice costs a
+	couple of queries and changes nothing.
+
+	Narrow on purpose. Opening the gate for the whole request would have been one line in
+	:func:`patch`, but ``is_api_enabled`` also fronts e-Waybill, GSTR filing and GSTIN
+	autofill, and those route to the reseller's host, which :func:`patch` does not touch
+	and this site has no account with. They would switch themselves on and fail at the
+	network. This answers only where a missing answer is what broke something.
+	"""
+	if not is_active():
+		return
+
+	gated = GATED_ONLOADS.get(doc.doctype)
+	if not gated:
+		return
+
+	path, pairs = gated
+	loaded = doc.get_onload()
+
+	# Only when the gate is what withheld something: the document carries the reference and
+	# the value India Compliance hangs on it is absent. Order against India Compliance's own
+	# hook does not matter -- whichever runs first, the other finds its work done or its
+	# early return already taken.
+	if not any(doc.get(field) and not loaded.get(key) for field, key in pairs):
+		return
+
+	with reseller_gate():
+		frappe.get_attr(path)(doc, method)
 
 
 # --------------------------------------------------------------------- routing

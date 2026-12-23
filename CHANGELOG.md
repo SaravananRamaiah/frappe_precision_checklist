@@ -180,6 +180,30 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Fixed
 
+- **An IRN could never be cancelled, at any age.** The reseller gate turns out to be asked
+  in a third place: India Compliance's `onload` for Sales Invoice, Purchase Invoice and
+  Delivery Note returns early at `if not is_api_enabled(gst_settings)`, so `e_invoice_info`
+  and `e_waybill_info` never reached the form on a site driving a GSP directly.
+
+  That is not cosmetic. `acknowledged_on` lives in `e_invoice_info`, and it is the only
+  thing `validate_if_e_invoice_can_be_cancelled` consults. With it missing the check saw
+  nothing and refused with *"e-Invoice can only be cancelled upto 24 hours after it is
+  generated"* — at **any** age, four minutes included. The browser's `is_irn_cancellable`
+  reads the same value, so the e-Invoice **Cancel** button was never offered either, and
+  `auto_cancel_e_invoice` is driven from it too. So was the "Generated in Sandbox Mode"
+  note on the IRN field.
+
+  `adaequare.onload` re-runs India Compliance's own onload inside `reseller_gate` rather
+  than reimplementing what it sets — those three functions only ever call `set_onload`, so
+  running one twice costs a couple of queries and changes nothing. It fires only when the
+  gate is what withheld something: the document carries an `irn` or `ewaybill` and the
+  value that belongs with it is absent.
+
+  Deliberately narrow. Opening the gate for the whole request would have been one line,
+  but `is_api_enabled` also fronts e-Waybill, GSTR filing and GSTIN autofill, and those
+  route to the reseller's host, which `patch` does not redirect and this site has no
+  account with. They would have switched themselves on and failed at the network.
+
 - **e-Invoicing was unreachable from the form.** The app opened India Compliance's
   reseller-subscription gate on the server — `reseller_gate` for the API client,
   `validate_enable_api` for the save, widened `depends_on` for the settings fields — but
