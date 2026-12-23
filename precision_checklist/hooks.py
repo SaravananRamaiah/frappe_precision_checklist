@@ -37,6 +37,7 @@ def _asset(path: str) -> str:
 
 	return f"{url}?v={digest}"
 
+
 # Apps
 # ------------------
 
@@ -104,6 +105,9 @@ app_include_js = _asset("js/company_bar.js")
 # include js in doctype views
 doctype_js = {
 	"Quotation": ["public/js/quotation.js"],
+	# a workflow submits through `apply_workflow`, which never fires the client `on_submit`
+	# India Compliance hangs auto-generation on; this makes that call in its place
+	"Sales Invoice": ["public/js/cancellation_workflow.js"],
 }
 
 # Accounting Dimensions
@@ -275,6 +279,18 @@ doc_events = {
 	# a GSP vendor is no use without the endpoint and credentials that reach it, and
 	# mandatory_depends_on is a browser-side rule only
 	"GST Settings": {"validate": "precision_checklist.gsp.validate"},
+	# Cancellation workflow. The Workflow itself hides the Cancel button and role-gates the
+	# transitions, but Frappe only checks a transition when the state field changes -- a
+	# direct doc.cancel() from the API or bench console slips past it untouched. These
+	# refuse any cancellation that did not come through the approved transition.
+	#
+	# Keep this list in step with cancellation_workflow.GOVERNED; `setup` logs an error for
+	# any governed doctype missing here, because the half-wired state looks like it works.
+	"Sales Invoice": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
+	"Purchase Invoice": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
+	"Payment Entry": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
+	"Journal Entry": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
+	"Delivery Note": {"before_cancel": "precision_checklist.cancellation_workflow.before_cancel"},
 }
 
 # Scheduled Tasks

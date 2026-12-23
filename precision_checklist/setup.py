@@ -2,9 +2,9 @@
 # For license information, please see license.txt
 
 """Site setup: the Check List Order Type option and Quotation Item fields, the Department
-fields, the GSP credentials tab and the accounting dimensions ERPNext leaves off Quotation.
-`setup` is idempotent and runs after install and after every migrate; `teardown` undoes it
-before the app is uninstalled.
+fields, the GSP credentials tab, the accounting dimensions ERPNext leaves off Quotation,
+and the maker-checker cancellation workflows. `setup` is idempotent and runs after install
+and after every migrate; `teardown` undoes it before the app is uninstalled.
 
 The business unit band this app used to add has been removed. `business_units.remove` is
 called from `teardown` so that uninstalling a site that still carries it leaves nothing
@@ -14,7 +14,13 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from precision_checklist import accounting_dimensions, business_units, department, gsp
+from precision_checklist import (
+	accounting_dimensions,
+	business_units,
+	cancellation_workflow,
+	department,
+	gsp,
+)
 from precision_checklist.check_list import CHECK_LIST, ITEM_FIELDS
 
 # Sales Order too: ERPNext copies the quotation's Order Type onto the Sales Order
@@ -59,9 +65,13 @@ def setup() -> None:
 	create_custom_fields(gsp.custom_fields(), update=True)
 	gsp.open_e_invoice_section()
 	set_default_print_format()
+	cancellation_workflow.setup()
 
 
 def teardown() -> None:
+	# first: while the workflows stand, every governed doctype refuses a plain cancel, and
+	# that includes anything the rest of this teardown might need to undo
+	cancellation_workflow.remove()
 	# the print format goes with the app, so nothing should still default to it
 	restore_default_print_format()
 	# a site that has not been migrated since the band was removed still carries all of

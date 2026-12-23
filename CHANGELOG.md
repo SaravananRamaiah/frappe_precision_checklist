@@ -11,6 +11,50 @@ at the change described below; for the app's earlier history, see `git log`.
 
 ### Added
 
+- **Cancelling a submitted document now needs a second person.** A Frappe Workflow on
+  Sales Invoice, Purchase Invoice, Payment Entry, Journal Entry and Delivery Note puts a
+  request-and-approve step where the Cancel button used to be: *Submitted* → **Request
+  Cancellation** → *Pending Cancellation* → **Approve Cancellation** → *Cancelled*, with
+  **Reject Cancellation** going back. Accounts User requests and Accounts Manager approves
+  on the four accounting doctypes; Stock User and Stock Manager on Delivery Note.
+
+  The approve and reject steps carry `allow_self_approval = 0`. Frappe reads that against
+  the document's **owner**, not whoever pressed Request Cancellation, so what it buys is
+  that the author of an invoice cannot sign off its cancellation. Administrator is exempt
+  — on a one-person site that exemption is the only way through.
+
+  A workflow takes over submission whether or not you want it to: `Toolbar.can_submit`
+  returns false whenever one exists, so the Submit button is replaced by the workflow's
+  actions. That is why *Draft* and a plain **Submit** transition are part of this — without
+  them nothing could be submitted at all.
+
+  Frappe's own enforcement stops at the browser. It hides the Cancel button and checks the
+  transition against the user's roles, but `validate_workflow` only inspects a transition
+  when the state field changes, and a direct `doc.cancel()` from the REST API, a script or
+  `bench console` leaves it untouched — so the document cancels and the workflow never
+  sees it. `cancellation_workflow.before_cancel` closes that, refusing any cancellation
+  that did not arrive through the approved transition. Set
+  `frappe.flags.ignore_cancellation_workflow` around one that genuinely has to bypass it.
+
+  Documents that predate the workflow are not stranded: Frappe's
+  `update_default_workflow_status` stamps each with the first state matching its docstatus
+  when the Workflow is saved, which is why Submitted is listed before Pending Cancellation.
+
+  One thing had to be made up for. Because a workflow submits through `apply_workflow`
+  rather than `frm.savesubmit()`, the client form event `on_submit` never fires — and that
+  is where India Compliance hangs `auto_generate_e_invoice`. Left alone, turning the
+  workflow on would have quietly stopped e-Invoices being generated: the invoice submits,
+  no IRN is requested, nothing errors, and in sandbox mode nothing retries it either.
+  `public/js/cancellation_workflow.js` makes the same call from `after_workflow_action`,
+  which `apply_workflow` does fire. Only after **Submit** — a rejected cancellation also
+  lands on a submitted invoice, and reporting one whose cancellation was just argued over
+  is not something to do on a guess.
+
+  Note that the standard Cancel button was also where India Compliance's client-side IRN
+  warning lived, so that dialog no longer appears. The server-side check is unaffected,
+  but it only blocks anything when *Restrict Cancellation if e-Invoice is Final* is on in
+  GST Settings — which is worth turning on alongside this.
+
 - **Business Unit, as an accounting dimension.** A flat `Business Unit` master: **Code**,
   **Name**, **Description**, **Company** and **Disabled**, all of them list columns. Code
   and Name are both required and unique. Records are named by Name rather than Code,
